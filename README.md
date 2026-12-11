@@ -1,7 +1,7 @@
 # ふたり会計
 
 2人の立替・割り勘・サブスクを管理して精算する LINE ミニアプリ（LIFF）です。
-今は **UIと挙動を確認するためのテスト版** で、データはブラウザ（localStorage）に保存されます。
+データは Cloudflare D1 に保存され、招待リンクで参加したパートナーと2台で同じデータを見られます（LINEログインはまだ仮）。
 
 ## 機能
 
@@ -9,7 +9,7 @@
 | --- | --- |
 | 会計 | 残高（プラス＝受け取る／マイナス＝払う。タップで履歴。精算済みは「済」はんこ。タップで編集・削除し、最後に確認ポップアップ）、精算（自分が相手に払う分だけ記録） |
 | 追加（真ん中の丸ボタン・起動時に表示。登録後もこのタブのまま） | 金額・登録名・「誰が → 誰に」をアイコンで選択（誰が＝1人、デフォルト自分／誰に＝1人か2人、デフォルト2人。2人なら半分ずつか金額指定）・日付 |
-| 設定 | メンバー名、サブスク追加（名前・金額・支払う人・割る人・周期・引き落とし日・開始日）、テスト用ツール |
+| 設定 | メンバー名、パートナー招待（LINEで送る／リンクをコピー）、サブスク追加（名前・金額・支払う人・割る人・周期・引き落とし日・開始日）、テスト用ツール |
 
 ### 会計のルール
 - **金額**：最初は全額が入っている（そのまま払うと全額返金）。タップすると空になって入力できる。古い順に支払ったことになる。多く払った分は **プラス** になり、次の立替に自動で充当される
@@ -19,19 +19,37 @@
 
 計算ロジックは `src/lib/ledger.ts`（テスト: `src/lib/ledger.test.ts`）。
 
+## データ共有のしくみ
+
+- **はじめる**：最初の人（A）がペアを作る。サーバーは合言葉（secret）のハッシュだけを保存し、合言葉は端末に保存される
+- **招待**：招待リンク `?join=<ID>.<合言葉>` を LINE で送る。開いた人が「あなたはどちら？」で自分を選んで参加（デフォルト B）
+- **同期**：操作はすぐ画面に反映し、裏でサーバーに送る（`POST /api/pair/actions`）。8秒ごと・画面に戻ったときに最新を取得。オフライン中の操作は端末に溜めておき、つながったら送る
+- **同時に操作したとき**：サーバーはデータにバージョン番号を持ち、ぶつかったら最新に操作を当て直して保存する（操作は足し算なので両方残る）
+- 計算（`src/lib/core.ts` の `applyAction`）は端末とサーバーで同じものを使う。サブスクの自動計上もサーバー側で実行される
+
+| パス | 内容 |
+| --- | --- |
+| `worker/index.ts` | API（`/api/pairs`・`/api/pair`・`/api/pair/actions`）とアプリ本体の配信 |
+| `migrations/` | D1 のテーブル定義 |
+| `src/lib/store.tsx` | 端末側の同期（未送信キュー・定期取得） |
+| `src/lib/api.ts` | API 呼び出しと合言葉の保存 |
+
 ## 開発
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173
 npm test         # 会計ロジックのテスト
-npm run build    # dist/ に出力
+npm run build    # dist/ に出力し worker/static.gen.ts に埋め込む
+npx wrangler d1 migrations apply futari-kaikei --local
+npx wrangler dev # http://localhost:8787（API + ローカル D1）
 ```
+
+`npm run dev`（Vite）だけでは API がないので、データ共有を試すときは `wrangler dev` を使います。
 
 テスト用ツール（設定タブ）:
 - 相手の画面に切り替え（2人分の挙動を1台で確認）
 - 今日の日付を変更（サブスクの自動計上を確認）
-- サンプルデータ投入／全削除
+- サンプルデータ投入／全削除（2人の共有データに反映されます）
 
 ## Cloudflare で公開
 
@@ -39,15 +57,14 @@ npm run build    # dist/ に出力
 
 ```bash
 npx wrangler login
+npx wrangler d1 migrations apply futari-kaikei --remote   # テーブルを変えたときだけ
 npm run deploy
 ```
 
-`wrangler.jsonc` で `dist/` を静的アセットとして配信します。
+アプリ本体（`dist/`）はビルド時に Worker に埋め込み、Worker から返します（静的アセットのアップロードを使わないので、API トークンだけでデプロイできます）。D1 データベースは `futari-kaikei`（APAC）。
 
 ## 本番化に向けて（今後）
 
 1. **LINEログイン**：LINE Developers で LIFF アプリを作り、`.env.local` に `VITE_LIFF_ID` を設定（`src/lib/auth.ts`）
-2. **データ共有**：今は端末ごとの localStorage。2人で同じデータを見るために Cloudflare Workers + D1 の API を作り、`src/lib/store.tsx` の reducer の各操作を API 呼び出しに置き換える
-3. **ペアリング**：招待リンク（LIFF の shareTargetPicker）でパートナーを招待し、LINE の userId を A/B に紐付ける
-4. **認証**：LIFF の ID トークンを Workers 側で検証する
-5. **サブスクの自動計上**：Workers の Cron Trigger でサーバー側から実行する
+2. **ペアリング**：招待を LIFF の shareTargetPicker にし、LINE の userId を A/B に紐付ける（今は招待リンクの合言葉で参加）
+3. **認証**：LIFF の ID トークンを Workers 側で検証する（今は合言葉を知っている端末ならアクセスできる）

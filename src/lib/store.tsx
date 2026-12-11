@@ -1,170 +1,53 @@
-import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { api, ApiError, type PairCreds, type Snapshot } from './api';
+import { applyAction, initialData, syncSubscriptions, uid, type Action } from './core';
 import { realToday } from './dates';
 import { computeLedger, summarize, type Ledger, type Summary } from './ledger';
-import { occurrences, subKey } from './subscriptions';
-import type { AppData, Expense, Member, MemberId, Payment, Subscription } from './types';
+import type { AppData, MemberId } from './types';
 import { other } from './types';
 
+export type { Action } from './core';
+
 /*
- * いまはブラウザの localStorage に保存するテスト版。
- * 本番（Cloudflare）では、この reducer の各 action を Workers API + D1 に置き換える想定。
+ * データはサーバー（Cloudflare D1）が正。
+ * 端末では「サーバーの最新」に「まだ送れていない変更」を重ねて表示する（すぐ反映・オフラインでも操作可）。
+ * 送れていない変更は端末に保存し、つながったら順に送る。相手の変更は定期的に取りに行く。
  */
-const STORAGE_KEY = 'futari-kaikei:data:v1';
 
-export const initialData = (): AppData => ({
-  version: 1,
-  members: {
-    A: { id: 'A', name: 'たくみ' },
-    B: { id: 'B', name: 'パートナー' },
-  },
-  expenses: [],
-  payments: [],
-  subscriptions: [],
-  subGeneratedKeys: [],
-  seq: 0,
+export type SyncStatus = 'ok' | 'syncing' | 'offline' | 'denied';
+
+const POLL_MS = 8000;
+const RETRY_MS = 5000;
+
+const keys = (pairId: string) => ({
+  cache: `futari-kaikei:cache:${pairId}`,
+  pending: `futari-kaikei:pending:${pairId}`,
 });
+const DEBUG_TODAY_KEY = 'futari-kaikei:debugToday';
 
-export type Action =
-  | { type: 'addExpense'; expense: Omit<Expense, 'id' | 'seq' | 'createdAt'> }
-  | { type: 'deleteExpense'; id: string }
-  | { type: 'updateExpense'; id: string; patch: Partial<Pick<Expense, 'title' | 'amount' | 'payer' | 'splitMode' | 'shares' | 'date'>> }
-  | { type: 'updatePayment'; id: string; patch: Partial<Pick<Payment, 'amount' | 'date'>> }
-  | { type: 'addPayment'; payment: Omit<Payment, 'id' | 'seq' | 'createdAt'> }
-  | { type: 'deletePayment'; id: string }
-  | { type: 'saveSubscription'; sub: Omit<Subscription, 'id' | 'createdAt'> & { id?: string } }
-  | { type: 'deleteSubscription'; id: string }
-  | { type: 'updateMember'; id: MemberId; patch: Partial<Member> }
-  | { type: 'setDebugToday'; date?: string }
-  | { type: 'loadSample' }
-  | { type: 'reset' };
-
-const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-const now = () => new Date().toISOString();
-
-export const todayOf = (d: AppData) => d.debugToday || realToday();
-
-/** サブスクの引き落とし日が来ていたら、立替として自動登録する */
-export function syncSubscriptions(d: AppData): AppData {
-  const today = todayOf(d);
-  const keys = new Set(d.subGeneratedKeys);
-  const added: Expense[] = [];
-  let seq = d.seq;
-  for (const sub of d.subscriptions) {
-    if (!sub.active) continue;
-    for (const date of occurrences(sub, today)) {
-      const key = subKey(sub.id, date);
-      if (keys.has(key)) continue;
-      keys.add(key);
-      added.push({
-        id: uid(),
-        seq: ++seq,
-        title: sub.name,
-        amount: sub.amount,
-        payer: sub.payer,
-        splitMode: sub.splitMode,
-        shares: { ...sub.shares },
-        date,
-        createdAt: now(),
-        subscriptionId: sub.id,
-      });
-    }
-  }
-  if (!added.length) return d;
-  added.sort((a, b) => (a.date < b.date ? -1 : 1)).forEach((e, i) => (e.seq = d.seq + i + 1));
-  return { ...d, seq, expenses: [...d.expenses, ...added], subGeneratedKeys: [...keys] };
-}
-
-function reducer(d: AppData, a: Action): AppData {
-  switch (a.type) {
-    case 'addExpense': {
-      const seq = d.seq + 1;
-      return { ...d, seq, expenses: [...d.expenses, { ...a.expense, id: uid(), seq, createdAt: now() }] };
-    }
-    case 'deleteExpense':
-      return { ...d, expenses: d.expenses.filter((e) => e.id !== a.id) };
-    // 編集しても登録順（seq）は変えない：精算の充当順が保たれる
-    case 'updateExpense':
-      return { ...d, expenses: d.expenses.map((e) => (e.id === a.id ? { ...e, ...a.patch } : e)) };
-    case 'updatePayment':
-      return { ...d, payments: d.payments.map((p) => (p.id === a.id ? { ...p, ...a.patch } : p)) };
-    case 'addPayment': {
-      const seq = d.seq + 1;
-      return { ...d, seq, payments: [...d.payments, { ...a.payment, id: uid(), seq, createdAt: now() }] };
-    }
-    case 'deletePayment':
-      return { ...d, payments: d.payments.filter((p) => p.id !== a.id) };
-    case 'saveSubscription': {
-      if (a.sub.id) {
-        // 編集は今日より後の引き落としから反映（過去分を二重に計上しない）
-        const id = a.sub.id;
-        const updated = d.subscriptions.map((s) => (s.id === id ? { ...s, ...a.sub, id } : s));
-        const sub = updated.find((s) => s.id === id)!;
-        const past = occurrences(sub, todayOf(d)).map((date) => subKey(id, date));
-        return { ...d, subscriptions: updated, subGeneratedKeys: [...new Set([...d.subGeneratedKeys, ...past])] };
-      }
-      return { ...d, subscriptions: [...d.subscriptions, { ...a.sub, id: uid(), createdAt: now() }] };
-    }
-    case 'deleteSubscription':
-      return { ...d, subscriptions: d.subscriptions.filter((s) => s.id !== a.id) };
-    case 'updateMember':
-      return { ...d, members: { ...d.members, [a.id]: { ...d.members[a.id], ...a.patch } } };
-    case 'setDebugToday':
-      return { ...d, debugToday: a.date || undefined };
-    case 'loadSample':
-      return sampleData(d);
-    case 'reset':
-      return { ...initialData(), members: d.members };
-  }
-}
-
-const rootReducer = (d: AppData, a: Action) => syncSubscriptions(reducer(d, a));
-
-function load(): AppData {
+function readJson<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return syncSubscriptions({ ...initialData(), ...JSON.parse(raw) });
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
   } catch {
-    /* 破損していたら初期化 */
+    return fallback;
   }
-  return initialData();
+}
+function writeJson(key: string, v: unknown) {
+  try {
+    if (v == null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(v));
+  } catch {
+    /* 保存できない環境ではメモリ上だけで動く */
+  }
 }
 
-/** 挙動確認用のサンプルデータ */
-function sampleData(d: AppData): AppData {
-  const today = todayOf(d);
-  const [y, m] = today.split('-').map(Number);
-  const prev = (back: number, day: number) => {
-    const dt = new Date(y, m - 1 - back, day);
-    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
-  };
-  let base: AppData = { ...initialData(), members: d.members, debugToday: d.debugToday };
-  const add = (title: string, amount: number, payer: MemberId, date: string) => {
-    const half = Math.floor(amount / 2);
-    base = reducer(base, {
-      type: 'addExpense',
-      expense: { title, amount, payer, splitMode: 'half', shares: { [payer]: amount - half, [other(payer)]: half } as Record<MemberId, number>, date },
-    });
-  };
-  add('スーパー（食材）', 4280, 'A', prev(1, 3));
-  add('電気代', 7600, 'A', prev(1, 12));
-  add('外食ランチ', 3300, 'B', prev(1, 20));
-  add('日用品', 1980, 'A', prev(0, 2));
-  add('映画', 3800, 'A', prev(0, Math.max(1, Number(today.slice(8)) - 1)));
-  base = reducer(base, {
-    type: 'saveSubscription',
-    sub: {
-      name: 'Netflix',
-      amount: 1590,
-      payer: 'A',
-      splitMode: 'half',
-      shares: { A: 795, B: 795 },
-      cycle: 'monthly',
-      billingDay: 15,
-      startDate: prev(2, 1),
-      active: true,
-    },
-  });
-  return syncSubscriptions(base);
+/** 端末側で id と時刻を付けてから送る（端末とサーバーで同じ id になる） */
+function stamp(a: Action): Action {
+  const at = new Date().toISOString();
+  if (a.type === 'addExpense' || a.type === 'addPayment') return { ...a, id: a.id ?? uid(), at: a.at ?? at };
+  if (a.type === 'saveSubscription' && !a.sub.id) return { ...a, newId: a.newId ?? uid(), at: a.at ?? at };
+  return a;
 }
 
 interface Ctx {
@@ -176,20 +59,114 @@ interface Ctx {
   ledger: Ledger;
   summary: Summary;
   name: (id: MemberId) => string;
+  status: SyncStatus;
+  creds: PairCreds;
+  refresh: () => void;
 }
 
 const AppCtx = createContext<Ctx | null>(null);
 
-export function AppProvider({ me, children }: { me: MemberId; children: ReactNode }) {
-  const [data, dispatch] = useReducer(rootReducer, undefined, load);
+export function AppProvider({ me, creds, children }: { me: MemberId; creds: PairCreds; children: ReactNode }) {
+  const k = keys(creds.id);
+  const [server, setServer] = useState<Snapshot>(() => readJson(k.cache, { version: 0, data: initialData() }));
+  const [pending, setPending] = useState<Action[]>(() => readJson(k.pending, []));
+  const [debugToday, setDebugToday] = useState<string | undefined>(() => readJson(DEBUG_TODAY_KEY, undefined));
+  const [status, setStatus] = useState<SyncStatus>('syncing');
+  const today = debugToday || realToday();
 
-  useEffect(() => {
+  // 最新の値を非同期処理から読むための参照
+  const ref = useRef({ server, pending, today, inflight: false });
+  ref.current.server = server;
+  ref.current.pending = pending;
+  ref.current.today = today;
+
+  useEffect(() => writeJson(k.cache, server), [k.cache, server]);
+  useEffect(() => writeJson(k.pending, pending.length ? pending : null), [k.pending, pending]);
+  useEffect(() => writeJson(DEBUG_TODAY_KEY, debugToday ?? null), [debugToday]);
+
+  const fail = useCallback((e: unknown) => {
+    setStatus(e instanceof ApiError && (e.status === 401 || e.status === 404) ? 'denied' : 'offline');
+  }, []);
+
+  /** まだ送れていない変更をまとめて送る */
+  const flush = useCallback(async () => {
+    const r = ref.current;
+    if (r.inflight || r.pending.length === 0) return;
+    r.inflight = true;
+    const batch = r.pending;
+    setStatus('syncing');
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-    } catch {
-      /* 保存できない環境ではメモリ上だけで動く */
+      const snap = await api.send(creds, batch, r.today);
+      setServer(snap);
+      setPending((p) => p.slice(batch.length));
+      setStatus('ok');
+    } catch (e) {
+      fail(e);
+    } finally {
+      r.inflight = false;
     }
-  }, [data]);
+  }, [creds, fail]);
+
+  /** 相手の変更を取りに行く */
+  const pull = useCallback(
+    async (full = false) => {
+      const r = ref.current;
+      if (r.inflight || r.pending.length) return;
+      r.inflight = true;
+      try {
+        const res = await api.get(creds, r.today, full ? undefined : r.server.version);
+        if (res.data) setServer({ version: res.version, data: res.data });
+        setStatus('ok');
+      } catch (e) {
+        fail(e);
+      } finally {
+        r.inflight = false;
+      }
+    },
+    [creds, fail],
+  );
+
+  // 変更があれば送る。失敗したら少し待って再送
+  useEffect(() => {
+    if (!pending.length) return;
+    if (status === 'offline' || status === 'denied') {
+      const t = window.setTimeout(flush, RETRY_MS);
+      return () => window.clearTimeout(t);
+    }
+    void flush();
+  }, [pending, status, flush]);
+
+  // 起動時・日付変更時に取得し、その後は定期的に取りに行く
+  useEffect(() => {
+    void pull(true);
+  }, [pull, today]);
+  useEffect(() => {
+    const tick = () => {
+      if (document.visibilityState === 'visible') void pull();
+    };
+    const t = window.setInterval(tick, POLL_MS);
+    document.addEventListener('visibilitychange', tick);
+    window.addEventListener('online', tick);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener('visibilitychange', tick);
+      window.removeEventListener('online', tick);
+    };
+  }, [pull]);
+
+  const dispatch = useCallback((a: Action) => {
+    if (a.type === 'setDebugToday') {
+      setDebugToday(a.date || undefined);
+      return;
+    }
+    setPending((p) => [...p, stamp(a)]);
+  }, []);
+
+  const data = useMemo(() => {
+    let d: AppData = { ...server.data, debugToday };
+    for (const a of pending) d = applyAction(d, a, today);
+    return syncSubscriptions(d, today);
+  }, [server, pending, debugToday, today]);
 
   const value = useMemo<Ctx>(() => {
     const ledger = computeLedger(data.expenses, data.payments);
@@ -198,12 +175,15 @@ export function AppProvider({ me, children }: { me: MemberId; children: ReactNod
       dispatch,
       me,
       them: other(me),
-      today: todayOf(data),
+      today,
       ledger,
       summary: summarize(ledger, me),
       name: (id) => (id === me ? '自分' : data.members[id].name),
+      status: pending.length && status === 'ok' ? 'syncing' : status,
+      creds,
+      refresh: () => void pull(true),
     };
-  }, [data, me]);
+  }, [data, dispatch, me, today, status, pending.length, creds, pull]);
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }
@@ -212,4 +192,12 @@ export function useApp() {
   const c = useContext(AppCtx);
   if (!c) throw new Error('AppProvider missing');
   return c;
+}
+
+/** 旧テスト版（端末だけに保存）のデータ。ペアを作るときに引き継ぐ */
+export function legacyLocalData(): AppData | null {
+  const d = readJson<AppData | null>('futari-kaikei:data:v1', null);
+  if (!d) return null;
+  const { debugToday: _drop, ...rest } = d;
+  return { ...initialData(), ...rest };
 }

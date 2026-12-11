@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AmountInput, Avatar, Field, Segmented, Sheet } from '../components/ui';
+import { Invite } from '../components/Invite';
 import { WhoPicker } from '../components/WhoPicker';
 import type { Session } from '../lib/auth';
 import { formatDate, realToday, yen } from '../lib/dates';
@@ -19,7 +20,7 @@ export function SettingsTab({
   onLogout: () => void;
   onToast: (m: string) => void;
 }) {
-  const { data, dispatch, me, them, today, name } = useApp();
+  const { data, dispatch, me, them, today, name, creds } = useApp();
   const [editing, setEditing] = useState<Partial<Subscription> | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -39,6 +40,11 @@ export function SettingsTab({
             />
           </div>
         ))}
+      </section>
+
+      <section className="card">
+        <div className="card-title">招待</div>
+        <Invite creds={creds} />
       </section>
 
       <section className="card">

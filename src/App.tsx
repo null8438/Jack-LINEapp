@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { IconPlus, IconSettings, IconWallet } from './components/icons';
 import { Avatar } from './components/ui';
+import { clearJoinParam, loadCreds, readJoinParam, saveCreds, type PairCreds } from './lib/api';
 import { loadSession, lineLogout, saveSession, type Session } from './lib/auth';
 import { formatDate, yen } from './lib/dates';
 import { AppProvider, useApp } from './lib/store';
@@ -8,12 +9,24 @@ import { other } from './lib/types';
 import { AddTab } from './screens/AddTab';
 import { LoginScreen } from './screens/LoginScreen';
 import { SettingsTab } from './screens/SettingsTab';
+import { PairScreen } from './screens/PairScreen';
 import { SettleTab } from './screens/SettleTab';
 
 type Tab = 'settle' | 'add' | 'settings';
 
 export function App() {
   const [session, setSession] = useState<Session | null>(loadSession);
+  const [creds, setCreds] = useState<PairCreds | null>(loadCreds);
+  // 招待リンク（?join=）から開いたとき
+  const [join, setJoin] = useState(() => {
+    const j = readJoinParam();
+    const c = loadCreds();
+    if (j && c && j.id === c.id) {
+      clearJoinParam(); // 自分のペアの招待リンク → そのまま使う
+      return null;
+    }
+    return j;
+  });
 
   const update = (s: Session | null) => {
     saveSession(s);
@@ -22,8 +35,31 @@ export function App() {
 
   if (!session) return <LoginScreen onLogin={update} />;
 
+  if (!creds || join) {
+    return (
+      <PairScreen
+        join={join}
+        onCancel={
+          creds
+            ? () => {
+                clearJoinParam();
+                setJoin(null);
+              }
+            : undefined
+        }
+        onReady={(c) => {
+          saveCreds(c);
+          setCreds(c);
+          clearJoinParam();
+          setJoin(null);
+          update({ ...session, member: c.member });
+        }}
+      />
+    );
+  }
+
   return (
-    <AppProvider me={session.member} key={session.member}>
+    <AppProvider me={session.member} creds={creds} key={`${creds.id}:${session.member}`}>
       <Main
         session={session}
         onSwitchUser={() => update({ ...session, member: other(session.member), displayName: '', pictureUrl: undefined })}
@@ -37,7 +73,7 @@ export function App() {
 }
 
 function Main({ session, onSwitchUser, onLogout }: { session: Session; onSwitchUser: () => void; onLogout: () => void }) {
-  const { data, me, them, summary } = useApp();
+  const { data, me, them, summary, status } = useApp();
   // リンクを開いたら最初は追加タブ
   const [tab, setTab] = useState<Tab>('add');
   const [toast, setToast] = useState<string | null>(null);
@@ -70,6 +106,9 @@ function Main({ session, onSwitchUser, onLogout }: { session: Session; onSwitchU
           {yen(Math.abs(summary.net))}
         </div>
       </header>
+      {(status === 'offline' || status === 'denied') && (
+        <div className="sync-banner">{status === 'offline' ? 'オフライン（つながったら送ります）' : '接続できません'}</div>
+      )}
       {data.debugToday && <div className="debug-banner">テスト日付 {formatDate(data.debugToday)}</div>}
 
       <main>

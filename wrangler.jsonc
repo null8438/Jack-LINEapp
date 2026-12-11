@@ -1,10 +1,17 @@
 {
-  // Cloudflare Workers（静的アセット）で公開する設定
-  // 公開: npm run deploy （初回は npx wrangler login が必要）
+  // Cloudflare Workers で公開する設定（Worker がアプリ本体と /api を返す + D1）
+  // アプリ本体（dist/）はビルド時に worker/static.gen.ts へ埋め込む
+  // 公開: npm run deploy
   "name": "futari-kaikei",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
-  "assets": {
-    "directory": "./dist",
-    "not_found_handling": "single-page-application"
-  }
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "futari-kaikei",
+      "database_id": "86878f6a-ed2f-4a67-9410-dd4a6dbdc7b5",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "observability": { "enabled": true }
 }

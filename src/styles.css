@@ -1314,3 +1314,23 @@ button.balance-card:active {
     animation: none;
   }
 }
+
+/* 同期・招待 */
+.sync-banner {
+  background: #fdecec;
+  color: var(--red);
+  font-size: 12px;
+  text-align: center;
+  padding: 6px;
+}
+.invite {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+a.btn-line {
+  text-decoration: none;
+}
+.login-note.error {
+  color: var(--red);
+}
