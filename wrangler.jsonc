@@ -1,0 +1,10 @@
+{
+  // Cloudflare Workers（静的アセット）で公開する設定
+  // 公開: npm run deploy （初回は npx wrangler login が必要）
+  "name": "futari-kaikei",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}
