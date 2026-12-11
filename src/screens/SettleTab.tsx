@@ -14,7 +14,8 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
   const { iOwe, theyOwe, net, myOpen, theirOpen } = summary;
 
   // 払う人：基本は払う側（マイナスの人）
-  const [payer, setPayer] = useState<MemberId>(net > 0 ? them : me);
+  // 会計（支払いの記録）は自分が払う分だけ。相手の支払いは相手が自分の画面で記録する
+  const payer: MemberId = me;
   const receiver = other(payer);
   const [mode, setMode] = useState<Mode>('amount');
   const [view, setView] = useState<'history' | 'open'>('history');
@@ -81,20 +82,8 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
 
       {/* 支払い */}
       <section className="card">
-        <div className="card-title">会計する</div>
-        <div className="payer-row">
-          <span className="muted">払う人</span>
-          <Segmented
-            value={payer}
-            onChange={(v) => {
-              setPayer(v);
-              setSelected(new Set());
-            }}
-            options={[
-              { value: me, label: '自分が払う' },
-              { value: them, label: `${data.members[them].name}が払う` },
-            ]}
-          />
+        <div className="card-title">
+          会計する<span className="muted small">自分 → {data.members[them].name}</span>
         </div>
 
         <button
