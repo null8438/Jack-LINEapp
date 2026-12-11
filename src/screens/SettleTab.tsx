@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AmountInput, Empty, Segmented, Sheet } from '../components/ui';
+import { AmountInput, BalanceDiff, Empty, Segmented, Sheet } from '../components/ui';
 import { formatDate, yen } from '../lib/dates';
 import { previewPayment, type DebtItem } from '../lib/ledger';
 import { useApp } from '../lib/store';
@@ -57,6 +57,9 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
     setAmount('');
     setSelected(new Set());
   };
+
+  // 支払いで自分の残高がいくら動くか（相殺は ±0）
+  const diffFor = (kind: PaymentKind, amt: number) => (kind === 'offset' ? 0 : payer === me ? amt : -amt);
 
   const titleOf = (id: string) => ledger.items.find((i) => i.expenseId === id)?.title ?? '（削除済み）';
 
@@ -131,6 +134,7 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
           <div className="pay-amount">
             <AmountInput value={amount} onChange={setAmount} large />
             <p className="muted small">古い順に支払ったことになります。多く払った分はプラスになります。</p>
+            {!!amount && <BalanceDiff before={net} after={net + diffFor('amount', amount)} />}
             {amountPreview && (
               <ul className="alloc-list">
                 {amountPreview.allocations.map((a) => (
@@ -259,6 +263,7 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
                 <b className="confirm-amount">{yen(confirm.amount)}</b>
               </p>
             )}
+            <BalanceDiff before={net} after={net + diffFor(confirm.kind, confirm.amount)} />
             <ul className="alloc-list">
               {preview.allocations.map((a, idx) => (
                 <li key={a.expenseId + idx}>

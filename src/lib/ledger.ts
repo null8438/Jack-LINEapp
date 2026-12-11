@@ -121,15 +121,18 @@ export function computeLedger(expenses: Expense[], payments: Payment[]): Ledger 
     const res: PaymentResult = { allocations: [], cancelledCredit: 0, toCredit: 0 };
     results[p.id] = res;
 
+    const openSum = (m: MemberId) => openOf(m).reduce((t, i) => t + i.remaining, 0);
+
     if (p.kind === 'offset') {
-      for (const m of MEMBER_IDS) allocate(openOf(m), p.amount, res.allocations);
+      // 両方に残っている分までしか相殺しない（履歴の削除などで片方だけ減るのを防ぐ）
+      const amt = Math.min(p.amount, openSum('A'), openSum('B'));
+      for (const m of MEMBER_IDS) allocate(openOf(m), amt, res.allocations);
       continue;
     }
 
     if (p.kind === 'full') {
       // 全額返金：お互いの未精算を先に相殺してから、差額を支払う
-      const sum = (m: MemberId) => openOf(m).reduce((t, i) => t + i.remaining, 0);
-      const offset = Math.min(sum(p.from), sum(p.to));
+      const offset = Math.min(openSum(p.from), openSum(p.to));
       if (offset > 0) for (const m of MEMBER_IDS) allocate(openOf(m), offset, res.allocations);
     }
 
@@ -187,4 +190,32 @@ export function previewPayment(
   const seq = Math.max(0, ...expenses.map((e) => e.seq), ...payments.map((p) => p.seq)) + 1;
   const p: Payment = { ...draft, id: '__preview__', seq, createdAt: '' };
   return computeLedger(expenses, [...payments, p]).payments[p.id];
+}
+
+/**
+ * 1件の記録で me の残高（プラス＝受け取る）がいくら動くか。
+ * 立替：自分が払えば相手の負担分だけ増え、相手が払えば自分の負担分だけ減る。
+ * 支払い：払った人は支払額だけ増え、受け取った人は減る（相殺は ±0）。
+ */
+export function netDelta(ev: { e?: Expense; p?: Payment }, me: MemberId): number {
+  if (ev.e) return ev.e.payer === me ? ev.e.shares[other(me)] : -ev.e.shares[me];
+  const p = ev.p!;
+  if (p.kind === 'offset') return 0;
+  return p.from === me ? p.amount : -p.amount;
+}
+
+/** 日付順に並べたときの、各記録の差分と記録後の残高 */
+export function balanceHistory(expenses: Expense[], payments: Payment[], me: MemberId) {
+  const evs = [
+    ...expenses.map((e) => ({ id: e.id, date: e.date, seq: e.seq, e })),
+    ...payments.map((p) => ({ id: p.id, date: p.date, seq: p.seq, p })),
+  ].sort((a, b) => (a.date === b.date ? a.seq - b.seq : a.date < b.date ? -1 : 1));
+  const out: Record<string, { delta: number; before: number; after: number }> = {};
+  let bal = 0;
+  for (const ev of evs) {
+    const delta = netDelta(ev, me);
+    out[ev.id] = { delta, before: bal, after: bal + delta };
+    bal += delta;
+  }
+  return out;
 }

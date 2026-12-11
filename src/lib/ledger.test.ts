@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calcShares, computeLedger, summarize } from './ledger';
+import { balanceHistory, calcShares, computeLedger, summarize } from './ledger';
 import { occurrences } from './subscriptions';
 import type { Expense, MemberId, Payment, Subscription } from './types';
 
@@ -70,6 +70,20 @@ describe('全額返金', () => {
     expect(s.iOwe).toBe(0);
     expect(s.theyOwe).toBe(0);
     expect(l.credit).toEqual({ A: 0, B: 0 });
+  });
+});
+
+describe('差分', () => {
+  it('各記録の差分の合計が現在の残高になる', () => {
+    const es = [exp('a', 2000, 'A', '2026-11-01'), exp('b', 600, 'B', '2026-11-02')];
+    const ps = [pay('p1', 'B', 1500), pay('o', 'A', 100, { kind: 'offset' }), pay('f', 'B', 0, { kind: 'full' })];
+    const h = balanceHistory(es, ps, 'A');
+    expect(h.a.delta).toBe(1000);
+    expect(h.b.delta).toBe(-300);
+    expect(h.p1.delta).toBe(-1500);
+    expect(h.o.delta).toBe(0);
+    const total = Object.values(h).reduce((s, x) => s + x.delta, 0);
+    expect(total).toBe(summarize(computeLedger(es, ps), 'A').net);
   });
 });
 

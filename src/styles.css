@@ -835,7 +835,7 @@ select.text-input {
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 84px);
+  top: calc(64px + env(safe-area-inset-top));
   transform: translateX(-50%);
   background: rgba(17, 17, 17, 0.88);
   color: #fff;
@@ -912,4 +912,66 @@ select.text-input {
   color: var(--muted);
   line-height: 1.6;
   margin: 4px 0 0;
+}
+
+/* 差分表示 */
+.pos {
+  color: var(--green-dark);
+}
+.neg {
+  color: var(--red);
+}
+.balance-diff {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+.bd-label {
+  color: var(--muted);
+  font-size: 12px;
+}
+.bd-values {
+  grid-column: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.bd-values b {
+  font-size: 17px;
+}
+.bd-arrow {
+  color: var(--muted);
+}
+.bd-delta {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  font-weight: 700;
+  font-size: 15px;
+  background: var(--bg);
+  border-radius: 999px;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+.h-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  white-space: nowrap;
+}
+.delta {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.h-balance {
+  font-size: 10px;
+  color: var(--muted);
 }

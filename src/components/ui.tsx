@@ -169,3 +169,25 @@ export function Empty({ icon, children }: { icon: string; children: ReactNode })
     </div>
   );
 }
+
+const signed = (n: number) => (n > 0 ? `+${yen(n)}` : n < 0 ? `−${yen(-n)}` : yen(0));
+
+/** 残高の差分：「−¥3,590 → −¥2,390（+¥1,200）」 */
+export function BalanceDiff({ before, after, label = 'あなたの残高' }: { before: number; after: number; label?: string }) {
+  const d = after - before;
+  return (
+    <div className="balance-diff">
+      <span className="bd-label">{label}</span>
+      <span className="bd-values">
+        <span className={before > 0 ? 'pos' : before < 0 ? 'neg' : ''}>{signed(before)}</span>
+        <span className="bd-arrow">→</span>
+        <b className={after > 0 ? 'pos' : after < 0 ? 'neg' : ''}>{signed(after)}</b>
+      </span>
+      <span className={`bd-delta ${d > 0 ? 'pos' : d < 0 ? 'neg' : ''}`}>{d === 0 ? '±¥0' : signed(d)}</span>
+    </div>
+  );
+}
+
+export function Delta({ value }: { value: number }) {
+  return <span className={`delta ${value > 0 ? 'pos' : value < 0 ? 'neg' : ''}`}>{value === 0 ? '±¥0' : signed(value)}</span>;
+}

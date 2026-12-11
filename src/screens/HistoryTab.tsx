@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Empty, Segmented, Sheet } from '../components/ui';
+import { BalanceDiff, Delta, Empty, Segmented, Sheet } from '../components/ui';
 import { formatDate, formatMonth, yen } from '../lib/dates';
-import { debtOf } from '../lib/ledger';
+import { balanceHistory, debtOf } from '../lib/ledger';
 import { useApp } from '../lib/store';
 import type { Expense, Payment } from '../lib/types';
 import { other } from '../lib/types';
@@ -17,7 +17,7 @@ const KIND_LABEL: Record<Payment['kind'], string> = {
 };
 
 export function HistoryTab({ onToast }: { onToast: (msg: string) => void }) {
-  const { data, dispatch, ledger, name } = useApp();
+  const { data, dispatch, ledger, name, me } = useApp();
   const [filter, setFilter] = useState<Filter>('all');
   const [open, setOpen] = useState<Row | null>(null);
 
@@ -42,6 +42,8 @@ export function HistoryTab({ onToast }: { onToast: (msg: string) => void }) {
     }
     return g;
   }, [rows]);
+
+  const balances = useMemo(() => balanceHistory(data.expenses, data.payments, me), [data.expenses, data.payments, me]);
 
   const itemOf = (id: string) => ledger.items.find((i) => i.expenseId === id);
   const titleOf = (id: string) => data.expenses.find((e) => e.id === id)?.title ?? '（削除済み）';
@@ -156,6 +158,9 @@ export function HistoryTab({ onToast }: { onToast: (msg: string) => void }) {
             </ul>
           </>
         )}
+        {open && balances[open.key] && (
+          <BalanceDiff label="この記録によるあなたの残高の変化" before={balances[open.key].before} after={balances[open.key].after} />
+        )}
         <div className="sheet-actions">
           <button className="btn-outline" onClick={() => setOpen(null)}>
             閉じる
@@ -183,8 +188,18 @@ export function HistoryTab({ onToast }: { onToast: (msg: string) => void }) {
             {owe > 0 && `・${data.members[other(e.payer)].name}の負担 ${yen(owe)}`}
           </span>
         </span>
-        <span className="h-amount">{yen(e.amount)}</span>
+        <Right id={e.id} amount={yen(e.amount)} />
       </>
+    );
+  }
+
+  function Right({ id, amount, payment }: { id: string; amount: string; payment?: boolean }) {
+    const b = balances[id];
+    return (
+      <span className="h-right">
+        <span className={`h-amount ${payment ? 'payment' : ''}`}>{amount}</span>
+        {b && <Delta value={b.delta} />}
+      </span>
     );
   }
 
@@ -199,7 +214,7 @@ export function HistoryTab({ onToast }: { onToast: (msg: string) => void }) {
             {p.kind !== 'offset' && `・${data.members[p.from].name} → ${data.members[p.to].name}`}
           </span>
         </span>
-        <span className="h-amount payment">{yen(p.amount)}</span>
+        <Right id={p.id} amount={yen(p.amount)} payment />
       </>
     );
   }
