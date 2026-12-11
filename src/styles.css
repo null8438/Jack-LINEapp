@@ -1117,3 +1117,37 @@ select.text-input {
     transition: none;
   }
 }
+
+/* 編集シート */
+.expense-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.edit-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.edit-status .tag.sub {
+  margin-left: 0;
+}
+.edit-diff {
+  margin-top: 14px;
+}
+.delete-btn {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 12px;
+}
+.delete-btn.armed {
+  background: var(--red-soft);
+  border-radius: 10px;
+  font-weight: 700;
+}
+.sheet .expense-form + .muted {
+  display: block;
+  margin: 16px 0 6px;
+}

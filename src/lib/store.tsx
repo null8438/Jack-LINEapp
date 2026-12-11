@@ -27,6 +27,8 @@ export const initialData = (): AppData => ({
 export type Action =
   | { type: 'addExpense'; expense: Omit<Expense, 'id' | 'seq' | 'createdAt'> }
   | { type: 'deleteExpense'; id: string }
+  | { type: 'updateExpense'; id: string; patch: Partial<Pick<Expense, 'title' | 'amount' | 'payer' | 'splitMode' | 'shares' | 'date'>> }
+  | { type: 'updatePayment'; id: string; patch: Partial<Pick<Payment, 'amount' | 'date'>> }
   | { type: 'addPayment'; payment: Omit<Payment, 'id' | 'seq' | 'createdAt'> }
   | { type: 'deletePayment'; id: string }
   | { type: 'saveSubscription'; sub: Omit<Subscription, 'id' | 'createdAt'> & { id?: string } }
@@ -80,6 +82,11 @@ function reducer(d: AppData, a: Action): AppData {
     }
     case 'deleteExpense':
       return { ...d, expenses: d.expenses.filter((e) => e.id !== a.id) };
+    // 編集しても登録順（seq）は変えない：精算の充当順が保たれる
+    case 'updateExpense':
+      return { ...d, expenses: d.expenses.map((e) => (e.id === a.id ? { ...e, ...a.patch } : e)) };
+    case 'updatePayment':
+      return { ...d, payments: d.payments.map((p) => (p.id === a.id ? { ...p, ...a.patch } : p)) };
     case 'addPayment': {
       const seq = d.seq + 1;
       return { ...d, seq, payments: [...d.payments, { ...a.payment, id: uid(), seq, createdAt: now() }] };

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { BalanceDiff, Delta, Empty, Segmented, Sheet } from '../components/ui';
+import { ExpenseForm } from '../components/ExpenseForm';
+import { AmountInput, BalanceDiff, Delta, Empty, Field, Segmented, Sheet } from '../components/ui';
 import { formatDate, formatMonth, yen } from '../lib/dates';
 import { balanceHistory, debtOf } from '../lib/ledger';
 import { useApp } from '../lib/store';
@@ -49,8 +50,20 @@ export function HistoryList({ onToast }: { onToast: (msg: string) => void }) {
   const itemOf = (id: string) => ledger.items.find((i) => i.expenseId === id);
   const titleOf = (id: string) => data.expenses.find((e) => e.id === id)?.title ?? '（削除済み）';
 
+  // 削除は2回タップで確定（誤操作防止）
+  const [armed, setArmed] = useState(false);
+  const close = () => {
+    setOpen(null);
+    setArmed(false);
+  };
+
   const remove = () => {
     if (!open) return;
+    if (!armed) {
+      setArmed(true);
+      return;
+    }
+    setArmed(false);
     if (open.e) dispatch({ type: 'deleteExpense', id: open.e.id });
     if (open.p) dispatch({ type: 'deletePayment', id: open.p.id });
     onToast('削除しました');
@@ -87,36 +100,34 @@ export function HistoryList({ onToast }: { onToast: (msg: string) => void }) {
         </section>
       ))}
 
-      <Sheet open={!!open} onClose={() => setOpen(null)} title={open?.e ? '立替の詳細' : '会計の詳細'}>
+      <Sheet open={!!open} onClose={close} title={open?.e ? '立替を編集' : '会計を編集'}>
         {open?.e && (
-          <dl className="detail">
-            <dt>登録名</dt>
-            <dd>
-              {open.e.title}
+          <>
+            <div className="edit-status">
               {open.e.subscriptionId && <span className="tag sub">サブスク</span>}
-            </dd>
-            <dt>金額</dt>
-            <dd>{yen(open.e.amount)}</dd>
-            <dt>支払った人</dt>
-            <dd>{name(open.e.payer)}</dd>
-            <dt>負担</dt>
-            <dd>
-              {name('A')} {yen(open.e.shares.A)} ／ {name('B')} {yen(open.e.shares.B)}
-            </dd>
-            <dt>日付</dt>
-            <dd>{formatDate(open.e.date)}</dd>
-            <dt>精算状況</dt>
-            <dd>
-              {debtOf(open.e) === 0
-                ? '精算なし'
-                : (() => {
-                    const it = itemOf(open.e.id)!;
-                    return it.remaining === 0
-                      ? '精算済み'
-                      : `${name(other(open.e.payer))}の残り ${yen(it.remaining)}（${yen(it.paid)} 支払済）`;
-                  })()}
-            </dd>
-          </dl>
+              <span className="muted small">
+                {debtOf(open.e) === 0
+                  ? '精算なし'
+                  : (() => {
+                      const it = itemOf(open.e.id);
+                      if (!it) return '';
+                      return it.remaining === 0
+                        ? '精算済み'
+                        : `${name(other(open.e.payer))}の残り ${yen(it.remaining)}（${yen(it.paid)} 支払済）`;
+                    })()}
+              </span>
+            </div>
+            <ExpenseForm
+              key={open.e.id}
+              initial={open.e}
+              submitLabel="保存する"
+              onSubmit={(v) => {
+                dispatch({ type: 'updateExpense', id: open.e!.id, patch: v });
+                onToast('保存しました');
+                close();
+              }}
+            />
+          </>
         )}
         {open?.p && (
           <>
@@ -131,11 +142,16 @@ export function HistoryList({ onToast }: { onToast: (msg: string) => void }) {
                   </dd>
                 </>
               )}
-              <dt>金額</dt>
-              <dd>{yen(open.p.amount)}</dd>
-              <dt>日付</dt>
-              <dd>{formatDate(open.p.date)}</dd>
             </dl>
+            <PaymentEditor
+              key={open.p.id}
+              payment={open.p}
+              onSave={(patch) => {
+                dispatch({ type: 'updatePayment', id: open.p!.id, patch });
+                onToast('保存しました');
+                close();
+              }}
+            />
             <div className="muted small">充当先</div>
             <ul className="alloc-list">
               {ledger.payments[open.p.id]?.allocations.map((a, i) => (
@@ -160,16 +176,13 @@ export function HistoryList({ onToast }: { onToast: (msg: string) => void }) {
           </>
         )}
         {open && balances[open.key] && (
-          <BalanceDiff label="この記録によるあなたの残高の変化" before={balances[open.key].before} after={balances[open.key].after} />
+          <div className="edit-diff">
+            <BalanceDiff label="この記録によるあなたの残高の変化（保存前）" before={balances[open.key].before} after={balances[open.key].after} />
+          </div>
         )}
-        <div className="sheet-actions">
-          <button className="btn-outline" onClick={() => setOpen(null)}>
-            閉じる
-          </button>
-          <button className="btn-danger" onClick={remove}>
-            削除する
-          </button>
-        </div>
+        <button className={`btn-text danger delete-btn ${armed ? 'armed' : ''}`} onClick={remove}>
+          {armed ? 'もう一度タップすると削除します' : 'この記録を削除'}
+        </button>
       </Sheet>
     </div>
   );
@@ -219,4 +232,25 @@ export function HistoryList({ onToast }: { onToast: (msg: string) => void }) {
       </>
     );
   }
+}
+
+/** 会計（支払い）の金額と日付の編集 */
+function PaymentEditor({ payment, onSave }: { payment: Payment; onSave: (patch: { amount: number; date: string }) => void }) {
+  const { today } = useApp();
+  const [amount, setAmount] = useState<number | ''>(payment.amount);
+  const [date, setDate] = useState(payment.date);
+  const changed = amount !== payment.amount || date !== payment.date;
+  return (
+    <div className="expense-form">
+      <Field label="金額">
+        <AmountInput value={amount} onChange={setAmount} large />
+      </Field>
+      <Field label="日付">
+        <input type="date" className="text-input" value={date} max={today} onChange={(e) => setDate(e.target.value || payment.date)} />
+      </Field>
+      <button className="btn-primary" disabled={!amount || !changed} onClick={() => amount && onSave({ amount, date })}>
+        保存する
+      </button>
+    </div>
+  );
 }
