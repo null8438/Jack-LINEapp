@@ -53,7 +53,6 @@ export function WhoPicker({
     <div className="who-picker">
       <div className="who-row">
         <div className="who-group">
-          <span className="who-title">誰が</span>
           <div className="who-pair">
             {order.map((id) => (
               <Person key={id} id={id} on={payer === id} onClick={() => onPayer(id)} label={label(id)} />
@@ -64,7 +63,6 @@ export function WhoPicker({
           →
         </span>
         <div className="who-group">
-          <span className="who-title">誰に</span>
           <div className="who-pair">
             {order.map((id) => (
               <Person key={id} id={id} on={selected.includes(id)} onClick={() => toggle(id)} label={label(id)} />
