@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { AmountInput, Avatar, Field, Segmented, Sheet } from '../components/ui';
 import { Invite } from '../components/Invite';
 import { WhoPicker } from '../components/WhoPicker';
-import type { Session } from '../lib/auth';
 import { formatDate, realToday, yen } from '../lib/dates';
 import { calcShares } from '../lib/ledger';
 import { useApp } from '../lib/store';
@@ -10,12 +9,10 @@ import { cycleLabel, nextOccurrence } from '../lib/subscriptions';
 import type { Cycle, MemberId, Shares, SplitMode, Subscription } from '../lib/types';
 
 export function SettingsTab({
-  session,
   onSwitchUser,
   onLogout,
   onToast,
 }: {
-  session: Session;
   onSwitchUser: () => void;
   onLogout: () => void;
   onToast: (m: string) => void;
@@ -28,18 +25,20 @@ export function SettingsTab({
     <div className="tab-body">
       <section className="card">
         <div className="card-title">名前</div>
-        {([me, them] as MemberId[]).map((id) => (
-          <div key={id} className="name-row">
-            <Avatar name={data.members[id].name} url={id === me ? session.pictureUrl : undefined} me={id === me} />
-            <input
-              className="text-input"
-              aria-label={id === me ? '自分の名前' : '相手の名前'}
-              value={data.members[id].name}
-              maxLength={12}
-              onChange={(e) => dispatch({ type: 'updateMember', id, patch: { name: e.target.value } })}
-            />
-          </div>
-        ))}
+        <div className="name-row">
+          <Avatar member={data.members[me]} me />
+          <input
+            className="text-input"
+            aria-label="自分の名前"
+            value={data.members[me].name}
+            maxLength={20}
+            onChange={(e) => dispatch({ type: 'updateMember', id: me, patch: { name: e.target.value } })}
+          />
+        </div>
+        <div className="name-row">
+          <Avatar member={data.members[them]} />
+          <span className="name-them">{data.members[them].name}</span>
+        </div>
       </section>
 
       <section className="card">

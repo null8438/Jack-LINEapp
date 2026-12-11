@@ -2,7 +2,7 @@ import { calcShares } from '../lib/ledger';
 import { useApp } from '../lib/store';
 import type { MemberId, Shares, SplitMode } from '../lib/types';
 import { other } from '../lib/types';
-import { AmountInput } from './ui';
+import { AmountInput, Face } from './ui';
 
 /** SplitMode から「誰に」で選ばれている人を求める */
 export const forWhom = (mode: SplitMode): MemberId[] => (mode === 'A' || mode === 'B' ? [mode] : ['A', 'B']);
@@ -40,7 +40,7 @@ export function WhoPicker({
   const Person = ({ id, on, onClick, label }: { id: MemberId; on: boolean; onClick: () => void; label: string }) => (
     <button type="button" className={`who ${on ? 'on' : ''}`} onClick={onClick} aria-pressed={on}>
       <span className={`who-face ${id === me ? 'me' : 'them'}`}>
-        {data.members[id].name.slice(0, 1)}
+        <Face member={data.members[id]} />
         {on && <span className="who-check">✓</span>}
       </span>
       <span className="who-name">{label}</span>

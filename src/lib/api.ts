@@ -1,3 +1,4 @@
+import { LIFF_ID } from './auth';
 import type { Action } from './core';
 import type { AppData, MemberId } from './types';
 
@@ -38,11 +39,16 @@ export function saveCreds(c: PairCreds | null) {
 }
 
 /** 招待リンク：?join=<id>.<secret> */
+/** 招待リンク。LINE ログインがあるときは LINE の中でアプリとして開く URL にする */
 export const inviteUrl = (c: Pick<PairCreds, 'id' | 'secret'>) =>
-  `${location.origin}${location.pathname}?join=${encodeURIComponent(`${c.id}.${c.secret}`)}`;
+  `${LIFF_ID ? `https://liff.line.me/${LIFF_ID}` : `${location.origin}${location.pathname}`}?join=${encodeURIComponent(`${c.id}.${c.secret}`)}`;
 
 export function readJoinParam(): { id: string; secret: string } | null {
-  const v = new URLSearchParams(location.search).get('join');
+  const q = new URLSearchParams(location.search);
+  let v = q.get('join');
+  // LINE から開いた直後は ?liff.state=%3Fjoin%3D... の形で届くことがある
+  const st = q.get('liff.state');
+  if (!v && st) v = new URLSearchParams(st.slice(st.indexOf('?') + 1)).get('join');
   if (!v) return null;
   const i = v.indexOf('.');
   if (i <= 0) return null;

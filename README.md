@@ -1,7 +1,8 @@
 # ふたり会計
 
 2人の立替・割り勘・サブスクを管理して精算する LINE ミニアプリ（LIFF）です。
-データは Cloudflare D1 に保存され、招待リンクで参加したパートナーと2台で同じデータを見られます（LINEログインはまだ仮）。
+データは Cloudflare D1 に保存され、招待リンクで参加したパートナーと2台で同じデータを見られます。
+LINE でログインすると、LINE のアイコンと名前がそのまま使われます（名前はあとで設定タブで変更できます）。
 
 ## 機能
 
@@ -63,8 +64,19 @@ npm run deploy
 
 アプリ本体（`dist/`）はビルド時に Worker に埋め込み、Worker から返します（静的アセットのアップロードを使わないので、API トークンだけでデプロイできます）。D1 データベースは `futari-kaikei`（APAC）。
 
+## LINE ログイン
+
+1. [LINE Developers](https://developers.line.biz/console/) でプロバイダーと **LINEログイン** チャネルを作る
+2. チャネルの「LIFF」タブで LIFF アプリを追加
+   - サイズ: Full / エンドポイントURL: `https://futari-kaikei.takumi8438.workers.dev`
+   - Scope: `profile`（と `openid`）
+3. 表示された LIFF ID を `.env.production` の `VITE_LIFF_ID` に入れて `npm run deploy`
+
+- LIFF ID がないときはテスト用ログイン（アイコンなし）
+- 招待リンクは `https://liff.line.me/<LIFF ID>?join=...` になり、LINE の中でそのまま開く
+- 最初に参加したとき LINE の名前を使い、アイコンは開くたびに最新にする。参加済みの LINE アカウントなら別の端末でも自動で自分を選ぶ。2人とも埋まったペアに別の人は入れない
+
 ## 本番化に向けて（今後）
 
-1. **LINEログイン**：LINE Developers で LIFF アプリを作り、`.env.local` に `VITE_LIFF_ID` を設定（`src/lib/auth.ts`）
-2. **ペアリング**：招待を LIFF の shareTargetPicker にし、LINE の userId を A/B に紐付ける（今は招待リンクの合言葉で参加）
-3. **認証**：LIFF の ID トークンを Workers 側で検証する（今は合言葉を知っている端末ならアクセスできる）
+1. **招待**：LIFF の shareTargetPicker で友だちを選んで送る
+2. **認証**：LIFF の ID トークンを Workers 側で検証する（今は合言葉を知っている端末ならアクセスできる）

@@ -2,43 +2,67 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { IconPlus, IconSettings, IconWallet } from './components/icons';
 import { Avatar } from './components/ui';
 import { clearJoinParam, loadCreds, readJoinParam, saveCreds, type PairCreds } from './lib/api';
-import { loadSession, lineLogout, saveSession, type Session } from './lib/auth';
+import { initLine, LIFF_ID, loadSession, lineLogout, saveSession, type Session } from './lib/auth';
 import { formatDate, yen } from './lib/dates';
 import { AppProvider, useApp } from './lib/store';
-import { other } from './lib/types';
+import { other, type Member } from './lib/types';
 import { AddTab } from './screens/AddTab';
-import { LoginScreen } from './screens/LoginScreen';
+import { LoginScreen, Splash } from './screens/LoginScreen';
 import { SettingsTab } from './screens/SettingsTab';
 import { PairScreen } from './screens/PairScreen';
 import { SettleTab } from './screens/SettleTab';
 
 type Tab = 'settle' | 'add' | 'settings';
 
+/** 招待リンク（?join=）から開いたとき */
+function initialJoin() {
+  const j = readJoinParam();
+  const c = loadCreds();
+  if (j && c && j.id === c.id) {
+    clearJoinParam(); // 自分のペアの招待リンク → そのまま使う
+    return null;
+  }
+  return j;
+}
+
 export function App() {
   const [session, setSession] = useState<Session | null>(loadSession);
   const [creds, setCreds] = useState<PairCreds | null>(loadCreds);
-  // 招待リンク（?join=）から開いたとき
-  const [join, setJoin] = useState(() => {
-    const j = readJoinParam();
-    const c = loadCreds();
-    if (j && c && j.id === c.id) {
-      clearJoinParam(); // 自分のペアの招待リンク → そのまま使う
-      return null;
-    }
-    return j;
-  });
+  // LINE ログインのときは LIFF の準備が終わってから URL を読む
+  const [booting, setBooting] = useState(!!LIFF_ID);
+  const [lineError, setLineError] = useState('');
+  const [join, setJoin] = useState(() => (LIFF_ID ? null : initialJoin()));
 
   const update = (s: Session | null) => {
     saveSession(s);
     setSession(s);
   };
 
-  if (!session) return <LoginScreen onLogin={update} />;
+  useEffect(() => {
+    if (!LIFF_ID) return;
+    initLine()
+      .then((p) => {
+        if (!p) return;
+        // LINE のアイコン・名前は毎回最新にする
+        const prev = loadSession();
+        const member = prev?.lineUserId === p.userId ? prev.member : (loadCreds()?.member ?? 'A');
+        update({ member, displayName: p.displayName, pictureUrl: p.pictureUrl, lineUserId: p.userId, mock: false });
+      })
+      .catch(() => setLineError('LINEに接続できません'))
+      .finally(() => {
+        setJoin(initialJoin());
+        setBooting(false);
+      });
+  }, []);
+
+  if (booting) return <Splash />;
+  if (!session) return <LoginScreen onLogin={update} error={lineError} />;
 
   if (!creds || join) {
     return (
       <PairScreen
         join={join}
+        session={session}
         onCancel={
           creds
             ? () => {
@@ -62,7 +86,7 @@ export function App() {
     <AppProvider me={session.member} creds={creds} key={`${creds.id}:${session.member}`}>
       <Main
         session={session}
-        onSwitchUser={() => update({ ...session, member: other(session.member), displayName: '', pictureUrl: undefined })}
+        onSwitchUser={() => update({ ...session, member: other(session.member) })}
         onLogout={async () => {
           await lineLogout();
           update(null);
@@ -73,7 +97,7 @@ export function App() {
 }
 
 function Main({ session, onSwitchUser, onLogout }: { session: Session; onSwitchUser: () => void; onLogout: () => void }) {
-  const { data, me, them, summary, status } = useApp();
+  const { data, dispatch, me, them, summary, status, loaded } = useApp();
   // リンクを開いたら最初は追加タブ
   const [tab, setTab] = useState<Tab>('add');
   const [toast, setToast] = useState<string | null>(null);
@@ -90,14 +114,31 @@ function Main({ session, onSwitchUser, onLogout }: { session: Session; onSwitchU
     window.scrollTo(0, 0);
   }, [tab]);
 
+  // LINE のアイコン・名前を共有データに入れる（相手の画面にも出る）
+  const mine = data.members[me];
+  const theirs = data.members[them];
+  useEffect(() => {
+    const uid = session.lineUserId;
+    if (!uid || !loaded) return;
+    if (theirs.lineUserId === uid) return; // テスト用に相手の画面を見ているとき
+    const patch: Partial<Member> = {};
+    if (mine.lineUserId !== uid) {
+      // はじめて紐付けるときだけ LINE の名前にする（あとで設定で変えた名前は上書きしない）
+      patch.lineUserId = uid;
+      if (session.displayName) patch.name = session.displayName.slice(0, 20);
+    }
+    if ((session.pictureUrl ?? '') !== (mine.pictureUrl ?? '')) patch.pictureUrl = session.pictureUrl ?? '';
+    if (Object.keys(patch).length) dispatch({ type: 'updateMember', id: me, patch });
+  }, [session, loaded, me, mine.lineUserId, mine.pictureUrl, theirs.lineUserId, dispatch]);
+
   const titles: Record<Tab, string> = { settle: '会計', add: '追加', settings: '設定' };
 
   return (
     <div className="app">
       <header className="app-header">
         <div className="pair">
-          <Avatar name={data.members[me].name} url={session.pictureUrl} me />
-          <Avatar name={data.members[them].name} />
+          <Avatar member={mine} me />
+          <Avatar member={theirs} />
         </div>
         <h1>{titles[tab]}</h1>
         {/* 会計タブは残高カードがあるので出さない */}
@@ -125,7 +166,6 @@ function Main({ session, onSwitchUser, onLogout }: { session: Session; onSwitchU
         )}
         {tab === 'settings' && (
           <SettingsTab
-            session={session}
             onToast={showToast}
             onSwitchUser={() => {
               onSwitchUser();

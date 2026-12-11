@@ -62,6 +62,8 @@ interface Ctx {
   status: SyncStatus;
   creds: PairCreds;
   refresh: () => void;
+  /** サーバーから一度でも読み込めたか */
+  loaded: boolean;
 }
 
 const AppCtx = createContext<Ctx | null>(null);
@@ -182,8 +184,9 @@ export function AppProvider({ me, creds, children }: { me: MemberId; creds: Pair
       status: pending.length && status === 'ok' ? 'syncing' : status,
       creds,
       refresh: () => void pull(true),
+      loaded: server.version > 0,
     };
-  }, [data, dispatch, me, today, status, pending.length, creds, pull]);
+  }, [data, dispatch, me, today, status, pending.length, creds, pull, server.version]);
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

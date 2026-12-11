@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Invite } from '../components/Invite';
+import { Face } from '../components/ui';
+import type { Session } from '../lib/auth';
 import { api, type PairCreds } from '../lib/api';
 import { initialData } from '../lib/core';
 import { legacyLocalData } from '../lib/store';
-import type { AppData, MemberId } from '../lib/types';
+import { MEMBER_IDS, type AppData, type MemberId } from '../lib/types';
 
 /**
  * ペア（2人）の設定。
@@ -12,10 +14,12 @@ import type { AppData, MemberId } from '../lib/types';
  */
 export function PairScreen({
   join,
+  session,
   onReady,
   onCancel,
 }: {
   join: { id: string; secret: string } | null;
+  session: Session;
   onReady: (c: PairCreds) => void;
   onCancel?: () => void;
 }) {
@@ -64,23 +68,39 @@ export function PairScreen({
 
   if (join) {
     const pick = (member: MemberId) => onReady({ ...join, member });
+    const uid = session.lineUserId;
+    // LINE で紐付いている人：自分なら自動で選び、ほかの人の枠は選べない
+    const mine = joinData && uid ? MEMBER_IDS.find((id) => joinData.members[id].lineUserId === uid) : undefined;
+    const open = joinData ? (mine ? [mine] : (['B', 'A'] as MemberId[]).filter((id) => !joinData.members[id].lineUserId)) : [];
+    const only = open.length === 1 ? open[0] : undefined;
     return (
       <div className="login">
         <div className="login-hero">
-          <div className="login-logo">¥</div>
+          {joinData ? (
+            <span className="login-face">
+              <Face member={joinData.members.A} />
+            </span>
+          ) : (
+            <div className="login-logo">¥</div>
+          )}
           <h1>招待されています</h1>
           <p>{joinData ? `${joinData.members.A.name} とのふたり会計` : error || '読み込み中…'}</p>
         </div>
         <div className="login-actions">
-          {joinData && (
+          {joinData && open.length === 0 && <p className="login-note error">このペアはもう2人います</p>}
+          {only && (
+            <button className="btn-primary" onClick={() => pick(only)}>
+              参加する
+            </button>
+          )}
+          {open.length > 1 && joinData && (
             <>
               <p className="login-pick-title">あなたはどちら？</p>
-              <button className="btn-primary" onClick={() => pick('B')}>
-                {joinData.members.B.name}
-              </button>
-              <button className="btn-outline" onClick={() => pick('A')}>
-                {joinData.members.A.name}
-              </button>
+              {open.map((id, i) => (
+                <button key={id} className={i === 0 ? 'btn-primary' : 'btn-outline'} onClick={() => pick(id)}>
+                  {joinData.members[id].name}
+                </button>
+              ))}
             </>
           )}
           {onCancel && (

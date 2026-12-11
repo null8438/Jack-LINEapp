@@ -1,5 +1,6 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { yen } from '../lib/dates';
+import type { Member } from '../lib/types';
 
 export function Segmented<T extends string>({
   value,
@@ -65,9 +66,20 @@ export function AmountInput({
   );
 }
 
-export function Avatar({ name, url, me }: { name: string; url?: string; me?: boolean }) {
-  if (url) return <img className="avatar" src={url} alt="" />;
-  return <span className={`avatar ${me ? 'me' : 'them'}`}>{name.slice(0, 1)}</span>;
+/** LINE のアイコン。なければ名前の1文字目 */
+export function Face({ member }: { member: Member }) {
+  const [broken, setBroken] = useState<string>();
+  const url = member.pictureUrl;
+  if (url && url.startsWith('https://') && url !== broken) return <img className="face-img" src={url} alt="" onError={() => setBroken(url)} />;
+  return <>{member.name.slice(0, 1)}</>;
+}
+
+export function Avatar({ member, me }: { member: Member; me?: boolean }) {
+  return (
+    <span className={`avatar ${me ? 'me' : 'them'}`}>
+      <Face member={member} />
+    </span>
+  );
 }
 
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {

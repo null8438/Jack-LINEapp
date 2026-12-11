@@ -2,11 +2,10 @@ import type { MemberId } from './types';
 
 /*
  * ログイン
- * - VITE_LIFF_ID が未設定 → テスト用のモックログイン（A / B どちらとして入るか選ぶ）
- * - VITE_LIFF_ID を設定 → LIFF SDK で本物の LINE ログイン
- *   （本番では LINE の userId をサーバー側でペア(A/B)に紐付ける）
+ * - VITE_LIFF_ID が未設定 → テスト用のモックログイン
+ * - VITE_LIFF_ID を設定 → LIFF SDK で本物の LINE ログイン。LINE のアイコンと名前を使う
  */
-export const LIFF_ID = import.meta.env.VITE_LIFF_ID as string | undefined;
+export const LIFF_ID = (import.meta.env.VITE_LIFF_ID as string | undefined) || undefined;
 
 export interface Session {
   member: MemberId;
@@ -14,6 +13,12 @@ export interface Session {
   pictureUrl?: string;
   lineUserId?: string;
   mock: boolean;
+}
+
+export interface LineProfile {
+  userId: string;
+  displayName: string;
+  pictureUrl?: string;
 }
 
 const SESSION_KEY = 'futari-kaikei:session';
@@ -36,20 +41,35 @@ export function saveSession(s: Session | null) {
   }
 }
 
-export async function lineLogin(member: MemberId): Promise<Session | null> {
+let ready: Promise<typeof import('@line/liff').default> | null = null;
+
+/** LIFF を準備する（1回だけ） */
+function getLiff() {
+  ready ??= import('@line/liff').then(async ({ default: liff }) => {
+    await liff.init({ liffId: LIFF_ID! });
+    return liff;
+  });
+  return ready;
+}
+
+/** 起動時に呼ぶ。LINE にログイン済みならプロフィールを返す（LINE アプリ内では常にログイン済み） */
+export async function initLine(): Promise<LineProfile | null> {
   if (!LIFF_ID) return null;
-  const { default: liff } = await import('@line/liff');
-  await liff.init({ liffId: LIFF_ID });
-  if (!liff.isLoggedIn()) {
-    liff.login();
-    return null; // リダイレクトされる
-  }
+  const liff = await getLiff();
+  if (!liff.isLoggedIn()) return null;
   const p = await liff.getProfile();
-  return { member, displayName: p.displayName, pictureUrl: p.pictureUrl, lineUserId: p.userId, mock: false };
+  return { userId: p.userId, displayName: p.displayName, pictureUrl: p.pictureUrl };
+}
+
+/** LINE のログイン画面へ（戻ってきたら initLine でプロフィールが取れる） */
+export async function lineLogin() {
+  const liff = await getLiff();
+  // 招待リンク（?join=）から来たときも、ログイン後に同じ URL へ戻す
+  if (!liff.isLoggedIn()) liff.login({ redirectUri: location.href });
 }
 
 export async function lineLogout() {
   if (!LIFF_ID) return;
-  const { default: liff } = await import('@line/liff');
-  if (liff.isLoggedIn()) liff.logout();
+  const liff = await getLiff();
+  if (liff.isLoggedIn() && !liff.isInClient()) liff.logout();
 }
