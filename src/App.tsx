@@ -86,6 +86,12 @@ export function App() {
     <AppProvider me={session.member} creds={creds} key={`${creds.id}:${session.member}`}>
       <Main
         session={session}
+        onReset={() => {
+          // ペアが消えた・使えなくなったとき：この端末のペア情報を消して最初から
+          for (const k of [`futari-kaikei:cache:${creds.id}`, `futari-kaikei:pending:${creds.id}`]) localStorage.removeItem(k);
+          saveCreds(null);
+          setCreds(null);
+        }}
         onLogout={async () => {
           await lineLogout();
           update(null);
@@ -95,7 +101,7 @@ export function App() {
   );
 }
 
-function Main({ session, onLogout }: { session: Session; onLogout: () => void }) {
+function Main({ session, onLogout, onReset }: { session: Session; onLogout: () => void; onReset: () => void }) {
   const { data, dispatch, me, them, summary, status, loaded } = useApp();
   // リンクを開いたら最初は追加タブ
   const [tab, setTab] = useState<Tab>('add');
@@ -131,6 +137,23 @@ function Main({ session, onLogout }: { session: Session; onLogout: () => void })
 
   const titles: Record<Tab, string> = { settle: '会計', add: '追加', settings: '設定' };
 
+  if (status === 'denied') {
+    return (
+      <div className="login">
+        <div className="login-hero">
+          <div className="login-logo">¥</div>
+          <h1>データが見つかりません</h1>
+          <p>削除されたか、使えなくなりました</p>
+        </div>
+        <div className="login-actions">
+          <button className="btn-primary" onClick={onReset}>
+            最初からはじめる
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="app">
       <header className="app-header">
@@ -145,9 +168,7 @@ function Main({ session, onLogout }: { session: Session; onLogout: () => void })
           {yen(Math.abs(summary.net))}
         </div>
       </header>
-      {(status === 'offline' || status === 'denied') && (
-        <div className="sync-banner">{status === 'offline' ? 'オフライン（つながったら送ります）' : '接続できません'}</div>
-      )}
+      {status === 'offline' && <div className="sync-banner">オフライン（つながったら送ります）</div>}
 
       <main>
         {tab === 'settle' && <SettleTab onToast={showToast} />}
