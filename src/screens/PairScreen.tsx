@@ -31,7 +31,7 @@ export function PairScreen({
   useEffect(() => {
     if (!join) return;
     api
-      .get({ ...join, member: 'B' }, new Date().toISOString().slice(0, 10))
+      .get({ ...join, member: 'B' })
       .then((r) => setJoinData(r.data ?? null))
       .catch(() => setError('招待リンクが無効です'));
   }, [join]);

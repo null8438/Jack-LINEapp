@@ -3,9 +3,9 @@ import { IconPlus, IconSettings, IconWallet } from './components/icons';
 import { Avatar } from './components/ui';
 import { clearJoinParam, loadCreds, readJoinParam, saveCreds, type PairCreds } from './lib/api';
 import { initLine, LIFF_ID, loadSession, lineLogout, saveSession, type Session } from './lib/auth';
-import { formatDate, yen } from './lib/dates';
+import { yen } from './lib/dates';
 import { AppProvider, useApp } from './lib/store';
-import { other, type Member } from './lib/types';
+import type { Member } from './lib/types';
 import { AddTab } from './screens/AddTab';
 import { LoginScreen, Splash } from './screens/LoginScreen';
 import { SettingsTab } from './screens/SettingsTab';
@@ -86,7 +86,6 @@ export function App() {
     <AppProvider me={session.member} creds={creds} key={`${creds.id}:${session.member}`}>
       <Main
         session={session}
-        onSwitchUser={() => update({ ...session, member: other(session.member) })}
         onLogout={async () => {
           await lineLogout();
           update(null);
@@ -96,7 +95,7 @@ export function App() {
   );
 }
 
-function Main({ session, onSwitchUser, onLogout }: { session: Session; onSwitchUser: () => void; onLogout: () => void }) {
+function Main({ session, onLogout }: { session: Session; onLogout: () => void }) {
   const { data, dispatch, me, them, summary, status, loaded } = useApp();
   // リンクを開いたら最初は追加タブ
   const [tab, setTab] = useState<Tab>('add');
@@ -120,7 +119,6 @@ function Main({ session, onSwitchUser, onLogout }: { session: Session; onSwitchU
   useEffect(() => {
     const uid = session.lineUserId;
     if (!uid || !loaded) return;
-    if (theirs.lineUserId === uid) return; // テスト用に相手の画面を見ているとき
     const patch: Partial<Member> = {};
     if (mine.lineUserId !== uid) {
       // はじめて紐付けるときだけ LINE の名前にする（あとで設定で変えた名前は上書きしない）
@@ -150,7 +148,6 @@ function Main({ session, onSwitchUser, onLogout }: { session: Session; onSwitchU
       {(status === 'offline' || status === 'denied') && (
         <div className="sync-banner">{status === 'offline' ? 'オフライン（つながったら送ります）' : '接続できません'}</div>
       )}
-      {data.debugToday && <div className="debug-banner">テスト日付 {formatDate(data.debugToday)}</div>}
 
       <main>
         {tab === 'settle' && <SettleTab onToast={showToast} />}
@@ -167,9 +164,6 @@ function Main({ session, onSwitchUser, onLogout }: { session: Session; onSwitchU
         {tab === 'settings' && (
           <SettingsTab
             onToast={showToast}
-            onSwitchUser={() => {
-              onSwitchUser();
-            }}
             onLogout={onLogout}
           />
         )}

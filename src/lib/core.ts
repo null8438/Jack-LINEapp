@@ -1,7 +1,6 @@
 import { realToday } from './dates';
 import { occurrences, subKey } from './subscriptions';
 import type { AppData, Expense, Member, MemberId, Payment, Subscription } from './types';
-import { other } from './types';
 
 /*
  * データの変更ロジック（React なし）。
@@ -30,18 +29,13 @@ export type Action =
   | { type: 'deletePayment'; id: string }
   | { type: 'saveSubscription'; sub: Omit<Subscription, 'id' | 'createdAt'> & { id?: string }; newId?: string; at?: string }
   | { type: 'deleteSubscription'; id: string }
-  | { type: 'updateMember'; id: MemberId; patch: Partial<Member> }
-  | { type: 'setDebugToday'; date?: string }
-  | { type: 'loadSample' }
-  | { type: 'reset' };
+  | { type: 'updateMember'; id: MemberId; patch: Partial<Member> };
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 const now = () => new Date().toISOString();
 
-export const todayOf = (d: AppData) => d.debugToday || realToday();
-
 /** サブスクの引き落とし日が来ていたら、立替として自動登録する */
-export function syncSubscriptions(d: AppData, today = todayOf(d)): AppData {
+export function syncSubscriptions(d: AppData, today = realToday()): AppData {
   const keys = new Set(d.subGeneratedKeys);
   const added: Expense[] = [];
   let seq = d.seq;
@@ -70,7 +64,7 @@ export function syncSubscriptions(d: AppData, today = todayOf(d)): AppData {
   return { ...d, seq, expenses: [...d.expenses, ...added], subGeneratedKeys: [...keys] };
 }
 
-export function reducer(d: AppData, a: Action, today = todayOf(d)): AppData {
+export function reducer(d: AppData, a: Action, today = realToday()): AppData {
   switch (a.type) {
     case 'addExpense': {
       const seq = d.seq + 1;
@@ -104,52 +98,9 @@ export function reducer(d: AppData, a: Action, today = todayOf(d)): AppData {
       return { ...d, subscriptions: d.subscriptions.filter((s) => s.id !== a.id) };
     case 'updateMember':
       return { ...d, members: { ...d.members, [a.id]: { ...d.members[a.id], ...a.patch } } };
-    case 'setDebugToday':
-      return { ...d, debugToday: a.date || undefined };
-    case 'loadSample':
-      return sampleData(d, today);
-    case 'reset':
-      return { ...initialData(), members: d.members };
   }
 }
 
 /** 1件反映して、サブスクの自動登録まで行う（端末とサーバーで同じ処理） */
-export const applyAction = (d: AppData, a: Action, today = todayOf(d)) => syncSubscriptions(reducer(d, a, today), today);
-
-/** 挙動確認用のサンプルデータ */
-function sampleData(d: AppData, today: string): AppData {
-  const [y, m] = today.split('-').map(Number);
-  const prev = (back: number, day: number) => {
-    const dt = new Date(y, m - 1 - back, day);
-    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
-  };
-  let base: AppData = { ...initialData(), members: d.members, debugToday: d.debugToday };
-  const add = (title: string, amount: number, payer: MemberId, date: string) => {
-    const half = Math.floor(amount / 2);
-    base = reducer(base, {
-      type: 'addExpense',
-      expense: { title, amount, payer, splitMode: 'half', shares: { [payer]: amount - half, [other(payer)]: half } as Record<MemberId, number>, date },
-    });
-  };
-  add('スーパー（食材）', 4280, 'A', prev(1, 3));
-  add('電気代', 7600, 'A', prev(1, 12));
-  add('外食ランチ', 3300, 'B', prev(1, 20));
-  add('日用品', 1980, 'A', prev(0, 2));
-  add('映画', 3800, 'A', prev(0, Math.max(1, Number(today.slice(8)) - 1)));
-  base = reducer(base, {
-    type: 'saveSubscription',
-    sub: {
-      name: 'Netflix',
-      amount: 1590,
-      payer: 'A',
-      splitMode: 'half',
-      shares: { A: 795, B: 795 },
-      cycle: 'monthly',
-      billingDay: 15,
-      startDate: prev(2, 1),
-      active: true,
-    },
-  });
-  return syncSubscriptions(base, today);
-}
+export const applyAction = (d: AppData, a: Action, today = realToday()) => syncSubscriptions(reducer(d, a, today), today);
 

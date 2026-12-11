@@ -93,14 +93,6 @@ select {
 .header-balance.minus {
   color: var(--red);
 }
-.debug-banner {
-  background: #fff7d6;
-  color: #8a6d00;
-  font-size: 12px;
-  text-align: center;
-  padding: 6px;
-}
-
 .avatar {
   width: 30px;
   height: 30px;
@@ -669,9 +661,6 @@ select.text-input {
 .profile-name {
   font-weight: 700;
   font-size: 17px;
-}
-.test-tools {
-  border: 1px dashed #e2c55a;
 }
 .logout {
   align-self: center;

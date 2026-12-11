@@ -93,10 +93,10 @@ export const api = {
     call<Snapshot & { id: string; secret: string }>('/pairs', { method: 'POST', body: JSON.stringify({ data }) }),
 
   /** 最新を取得。since と同じ版なら data を省略して返す */
-  get: (creds: PairCreds, today: string, since?: number) =>
-    call<{ version: number; data?: AppData }>(`/pair?today=${today}${since != null ? `&since=${since}` : ''}`, { creds }),
+  get: (creds: PairCreds, since?: number) =>
+    call<{ version: number; data?: AppData }>(`/pair${since != null ? `?since=${since}` : ''}`, { creds }),
 
   /** 変更を送る */
-  send: (creds: PairCreds, actions: Action[], today: string) =>
-    call<Snapshot>('/pair/actions', { method: 'POST', creds, body: JSON.stringify({ actions, today }) }),
+  send: (creds: PairCreds, actions: Action[]) =>
+    call<Snapshot>('/pair/actions', { method: 'POST', creds, body: JSON.stringify({ actions }) }),
 };

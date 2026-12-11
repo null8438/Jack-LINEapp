@@ -2,24 +2,21 @@ import { useState } from 'react';
 import { AmountInput, Avatar, Field, Segmented, Sheet } from '../components/ui';
 import { Invite } from '../components/Invite';
 import { WhoPicker } from '../components/WhoPicker';
-import { formatDate, realToday, yen } from '../lib/dates';
+import { formatDate, yen } from '../lib/dates';
 import { calcShares } from '../lib/ledger';
 import { useApp } from '../lib/store';
 import { cycleLabel, nextOccurrence } from '../lib/subscriptions';
 import type { Cycle, MemberId, Shares, SplitMode, Subscription } from '../lib/types';
 
 export function SettingsTab({
-  onSwitchUser,
   onLogout,
   onToast,
 }: {
-  onSwitchUser: () => void;
   onLogout: () => void;
   onToast: (m: string) => void;
 }) {
   const { data, dispatch, me, them, today, name, creds } = useApp();
   const [editing, setEditing] = useState<Partial<Subscription> | null>(null);
-  const [confirmReset, setConfirmReset] = useState(false);
 
   return (
     <div className="tab-body">
@@ -79,62 +76,9 @@ export function SettingsTab({
         )}
       </section>
 
-      <section className="card test-tools">
-        <div className="card-title">テスト</div>
-        <button className="btn-outline" onClick={onSwitchUser}>
-          {data.members[them].name}の画面へ
-        </button>
-        <Field group label="今日の日付">
-          <div className="row">
-            <input
-              type="date"
-              className="text-input"
-              value={today}
-              onChange={(e) => dispatch({ type: 'setDebugToday', date: e.target.value === realToday() ? undefined : e.target.value })}
-            />
-            {data.debugToday && (
-              <button className="btn-small" onClick={() => dispatch({ type: 'setDebugToday' })}>
-                戻す
-              </button>
-            )}
-          </div>
-        </Field>
-        <button
-          className="btn-outline"
-          onClick={() => {
-            dispatch({ type: 'loadSample' });
-            onToast('入れました');
-          }}
-        >
-          サンプルを入れる
-        </button>
-        <button className="btn-danger-outline" onClick={() => setConfirmReset(true)}>
-          全削除
-        </button>
-      </section>
-
       <button className="btn-text logout" onClick={onLogout}>
         ログアウト
       </button>
-
-      <Sheet open={confirmReset} onClose={() => setConfirmReset(false)} title="全削除">
-        <p>元に戻せません。</p>
-        <div className="sheet-actions">
-          <button className="btn-outline" onClick={() => setConfirmReset(false)}>
-            戻る
-          </button>
-          <button
-            className="btn-danger"
-            onClick={() => {
-              dispatch({ type: 'reset' });
-              setConfirmReset(false);
-              onToast('削除しました');
-            }}
-          >
-            削除
-          </button>
-        </div>
-      </Sheet>
 
       <Sheet open={!!editing} onClose={() => setEditing(null)} title="サブスク">
         {editing && (

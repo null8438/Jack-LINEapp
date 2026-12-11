@@ -23,7 +23,6 @@ const keys = (pairId: string) => ({
   cache: `futari-kaikei:cache:${pairId}`,
   pending: `futari-kaikei:pending:${pairId}`,
 });
-const DEBUG_TODAY_KEY = 'futari-kaikei:debugToday';
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -72,9 +71,8 @@ export function AppProvider({ me, creds, children }: { me: MemberId; creds: Pair
   const k = keys(creds.id);
   const [server, setServer] = useState<Snapshot>(() => readJson(k.cache, { version: 0, data: initialData() }));
   const [pending, setPending] = useState<Action[]>(() => readJson(k.pending, []));
-  const [debugToday, setDebugToday] = useState<string | undefined>(() => readJson(DEBUG_TODAY_KEY, undefined));
   const [status, setStatus] = useState<SyncStatus>('syncing');
-  const today = debugToday || realToday();
+  const today = realToday();
 
   // 最新の値を非同期処理から読むための参照
   const ref = useRef({ server, pending, today, inflight: false });
@@ -84,7 +82,6 @@ export function AppProvider({ me, creds, children }: { me: MemberId; creds: Pair
 
   useEffect(() => writeJson(k.cache, server), [k.cache, server]);
   useEffect(() => writeJson(k.pending, pending.length ? pending : null), [k.pending, pending]);
-  useEffect(() => writeJson(DEBUG_TODAY_KEY, debugToday ?? null), [debugToday]);
 
   const fail = useCallback((e: unknown) => {
     setStatus(e instanceof ApiError && (e.status === 401 || e.status === 404) ? 'denied' : 'offline');
@@ -98,7 +95,7 @@ export function AppProvider({ me, creds, children }: { me: MemberId; creds: Pair
     const batch = r.pending;
     setStatus('syncing');
     try {
-      const snap = await api.send(creds, batch, r.today);
+      const snap = await api.send(creds, batch);
       setServer(snap);
       setPending((p) => p.slice(batch.length));
       setStatus('ok');
@@ -116,7 +113,7 @@ export function AppProvider({ me, creds, children }: { me: MemberId; creds: Pair
       if (r.inflight || r.pending.length) return;
       r.inflight = true;
       try {
-        const res = await api.get(creds, r.today, full ? undefined : r.server.version);
+        const res = await api.get(creds, full ? undefined : r.server.version);
         if (res.data) setServer({ version: res.version, data: res.data });
         setStatus('ok');
       } catch (e) {
@@ -157,18 +154,14 @@ export function AppProvider({ me, creds, children }: { me: MemberId; creds: Pair
   }, [pull]);
 
   const dispatch = useCallback((a: Action) => {
-    if (a.type === 'setDebugToday') {
-      setDebugToday(a.date || undefined);
-      return;
-    }
     setPending((p) => [...p, stamp(a)]);
   }, []);
 
   const data = useMemo(() => {
-    let d: AppData = { ...server.data, debugToday };
+    let d: AppData = server.data;
     for (const a of pending) d = applyAction(d, a, today);
     return syncSubscriptions(d, today);
-  }, [server, pending, debugToday, today]);
+  }, [server, pending, today]);
 
   const value = useMemo<Ctx>(() => {
     const ledger = computeLedger(data.expenses, data.payments);
@@ -199,7 +192,7 @@ export function useApp() {
 
 /** 旧テスト版（端末だけに保存）のデータ。ペアを作るときに引き継ぐ */
 export function legacyLocalData(): AppData | null {
-  const d = readJson<AppData | null>('futari-kaikei:data:v1', null);
+  const d = readJson<(AppData & { debugToday?: string }) | null>('futari-kaikei:data:v1', null);
   if (!d) return null;
   const { debugToday: _drop, ...rest } = d;
   return { ...initialData(), ...rest };

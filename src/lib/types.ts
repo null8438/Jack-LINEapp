@@ -75,6 +75,4 @@ export interface AppData {
   /** 生成済みサブスク請求のキー（削除しても再生成しないため） */
   subGeneratedKeys: string[];
   seq: number;
-  /** テスト用：今日の日付を上書き */
-  debugToday?: string;
 }

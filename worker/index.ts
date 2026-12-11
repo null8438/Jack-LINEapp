@@ -5,8 +5,8 @@ import { STATIC } from './static.gen';
 /*
  * ふたり会計 API（Cloudflare Worker + D1）
  *   POST /api/pairs           ペアを作る → { id, secret, version, data }
- *   GET  /api/pair            最新を取得（?today=YYYY-MM-DD&since=版）
- *   POST /api/pair/actions    変更を反映 { actions, today } → { version, data }
+ *   GET  /api/pair            最新を取得（?since=版）
+ *   POST /api/pair/actions    変更を反映 { actions } → { version, data }
  * 認証: Authorization: Bearer <id>.<secret>
  * それ以外のパスはアプリ本体（ビルド時に埋め込んだ静的ファイル）を返す。
  */
@@ -34,8 +34,6 @@ const ACTION_TYPES = new Set<Action['type']>([
   'saveSubscription',
   'deleteSubscription',
   'updateMember',
-  'loadSample',
-  'reset',
 ]);
 
 const json = (body: unknown, status = 200) =>
@@ -66,9 +64,6 @@ function safeEqual(a: string, b: string) {
 /** 日本時間の今日 */
 const jstToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 
-/** 端末から送られた「今日」（テスト用に日付を変えられる）。おかしな値なら日本時間の今日 */
-const todayFrom = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : jstToday());
-
 async function readBody<T>(req: Request): Promise<T | null> {
   const text = await req.text();
   if (text.length > MAX_BODY) return null;
@@ -79,7 +74,7 @@ async function readBody<T>(req: Request): Promise<T | null> {
   }
 }
 
-/** 端末から来たデータを、最低限の形に整える（debugToday は端末だけのもの） */
+/** 端末から来たデータを、最低限の形に整える */
 function sanitizeData(d: unknown): AppData {
   const base = initialData();
   if (!d || typeof d !== 'object') return base;
@@ -105,7 +100,7 @@ async function auth(req: Request, env: Env): Promise<PairRow | Response> {
 
 /** 楽観的ロック：読んだ版のままなら保存。誰かが先に保存していたら false */
 async function save(env: Env, id: string, version: number, data: AppData) {
-  const text = JSON.stringify({ ...data, debugToday: undefined });
+  const text = JSON.stringify(data);
   if (text.length > MAX_DATA) throw new Error('data too large');
   const res = await env.DB.prepare('UPDATE pairs SET data = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ?')
     .bind(text, new Date().toISOString(), id, version)
@@ -130,7 +125,7 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
 
   // 最新を取得（サブスクの引き落とし日が来ていれば、ここで登録して保存）
   if (url.pathname === '/api/pair' && req.method === 'GET') {
-    const today = todayFrom(url.searchParams.get('today'));
+    const today = jstToday();
     for (let attempt = 0; attempt < 5; attempt++) {
       const row = await auth(req, env);
       if (row instanceof Response) return row;
@@ -148,11 +143,11 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
 
   // 変更を反映
   if (url.pathname === '/api/pair/actions' && req.method === 'POST') {
-    const body = await readBody<{ actions?: unknown; today?: unknown }>(req);
+    const body = await readBody<{ actions?: unknown }>(req);
     if (!body || !Array.isArray(body.actions) || body.actions.length > MAX_ACTIONS) return err(400, 'bad request');
     const actions = body.actions as Action[];
     if (!actions.every((a) => a && typeof a === 'object' && ACTION_TYPES.has(a.type))) return err(400, 'bad action');
-    const today = todayFrom(body.today);
+    const today = jstToday();
     // 同時に保存されたら読み直してやり直す
     for (let attempt = 0; attempt < 5; attempt++) {
       const row = await auth(req, env);
