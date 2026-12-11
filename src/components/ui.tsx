@@ -34,12 +34,16 @@ export function AmountInput({
   placeholder = '0',
   large,
   autoFocus,
+  onFocus,
+  onBlur,
 }: {
   value: number | '';
   onChange: (v: number | '') => void;
   placeholder?: string;
   large?: boolean;
   autoFocus?: boolean;
+  onFocus?: () => void;
+  onBlur?: () => void;
 }) {
   return (
     <div className={`amount-input ${large ? 'large' : ''}`}>
@@ -49,6 +53,8 @@ export function AmountInput({
         pattern="[0-9]*"
         placeholder={placeholder}
         autoFocus={autoFocus}
+        onFocus={onFocus}
+        onBlur={onBlur}
         value={value === '' ? '' : value.toLocaleString('ja-JP')}
         onChange={(e) => {
           const digits = e.target.value.replace(/[^0-9]/g, '');

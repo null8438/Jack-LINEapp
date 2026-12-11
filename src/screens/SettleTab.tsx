@@ -13,19 +13,22 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
   const { data, dispatch, me, them, today, summary, ledger, name } = useApp();
   const { iOwe, theyOwe, net, myOpen, theirOpen } = summary;
 
-  // 払う人：基本は払う側（マイナスの人）
   // 会計（支払いの記録）は自分が払う分だけ。相手の支払いは相手が自分の画面で記録する
   const payer: MemberId = me;
   const receiver = other(payer);
   const [mode, setMode] = useState<Mode>('amount');
-  const [view, setView] = useState<'history' | 'open'>('history');
-  const [amount, setAmount] = useState<number | ''>('');
+  const [historyOpen, setHistoryOpen] = useState(false);
+  // 金額欄：最初は全額が入っている。タップすると空になって自由に入力できる
+  const [typing, setTyping] = useState(false);
+  const [typed, setTyped] = useState<number | ''>('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState<null | { kind: PaymentKind; amount: number; targetIds?: string[] }>(null);
 
   const payerOpen = payer === me ? myOpen : theirOpen;
   // 全額返金は相殺後の差額
   const payerOwes = Math.max(0, payer === me ? iOwe - theyOwe : theyOwe - iOwe);
+  const amount: number | '' = typing ? typed : payerOwes || '';
+  const amountKind: PaymentKind = typing ? 'amount' : 'full';
   const selectedTotal = payerOpen.filter((i) => selected.has(i.expenseId)).reduce((s, i) => s + i.remaining, 0);
 
   const preview = useMemo(() => {
@@ -49,7 +52,8 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
     });
     onToast('記録しました');
     setConfirm(null);
-    setAmount('');
+    setTyping(false);
+    setTyped('');
     setSelected(new Set());
   };
 
@@ -61,25 +65,25 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
   return (
     <div className="tab-body">
       {/* 残高カード */}
-      <section className={`balance-card ${net > 0 ? 'plus' : net < 0 ? 'minus' : 'zero'}`}>
+      <button
+        type="button"
+        className={`balance-card ${net > 0 ? 'plus' : net < 0 ? 'minus' : 'zero'}`}
+        onClick={() => setHistoryOpen(true)}
+        aria-label="履歴を見る"
+      >
+        <span className="balance-chevron" aria-hidden>
+          ›
+        </span>
         <div className="balance-label">{net > 0 ? `${name(them)}から受け取る` : net < 0 ? `${name(them)}に支払う` : '精算済み'}</div>
         <div className="balance-amount">
           {net > 0 ? '+' : net < 0 ? '−' : ''}
           {yen(Math.abs(net))}
         </div>
-      </section>
+      </button>
 
 
       {/* 支払い */}
       <section className="card">
-        {payerOwes > 0 && (
-          <button
-            className="btn-primary full-refund"
-            onClick={() => setConfirm({ kind: 'full', amount: payerOwes })}
-          >
-            全額返金 {payerOwes > 0 && <span className="btn-sub">{yen(payerOwes)}</span>}
-          </button>
-        )}
 
         <Segmented
           value={mode}
@@ -92,9 +96,18 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
 
         {mode === 'amount' ? (
           <div className="pay-amount">
-            <AmountInput value={amount} onChange={setAmount} large />
-            {!!amount && <BalanceDiff before={net} after={net + diffFor('amount', amount)} />}
-            <button className="btn-primary" disabled={!amount} onClick={() => amount && setConfirm({ kind: 'amount', amount })}>
+            <AmountInput
+              value={amount}
+              onChange={setTyped}
+              large
+              onFocus={() => {
+                setTyping(true);
+                setTyped('');
+              }}
+              onBlur={() => typed === '' && setTyping(false)}
+            />
+            {!!amount && <BalanceDiff before={net} after={net + diffFor(amountKind, amount)} />}
+            <button className="btn-primary" disabled={!amount} onClick={() => amount && setConfirm({ kind: amountKind, amount })}>
               支払う
             </button>
           </div>
@@ -146,38 +159,9 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
         )}
       </section>
 
-      {/* 履歴・未精算 */}
-      <Segmented
-        value={view}
-        onChange={setView}
-        options={[
-          { value: 'history', label: '履歴' },
-          { value: 'open', label: `未精算 ${myOpen.length + theirOpen.length}` },
-        ]}
-      />
-      {view === 'history' ? (
+      <Sheet open={historyOpen} onClose={() => setHistoryOpen(false)} title="履歴">
         <HistoryList onToast={onToast} />
-      ) : (
-        <section className="card">
-          {myOpen.length === 0 && theirOpen.length === 0 ? (
-            <Empty icon="✓">なし</Empty>
-          ) : (
-            <>
-              <div className="card-title">
-                {myOpen.length ? '払う' : '受け取る'}
-                <span className="count">{myOpen.length + theirOpen.length}</span>
-              </div>
-              <ul className="item-list">
-                {[...myOpen, ...theirOpen].map((i) => (
-                  <li key={i.expenseId}>
-                    <DebtRow item={i} />
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </section>
-      )}
+      </Sheet>
 
       <Sheet
         open={!!confirm}

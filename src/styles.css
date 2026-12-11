@@ -1172,3 +1172,25 @@ select.text-input {
 .sheet .expense-form + .alloc-list {
   margin-top: 14px;
 }
+
+/* 残高カード：タップで履歴 */
+button.balance-card {
+  width: 100%;
+  text-align: left;
+  position: relative;
+  cursor: pointer;
+}
+button.balance-card:active {
+  filter: brightness(0.95);
+}
+.balance-chevron {
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 30px;
+  opacity: 0.8;
+}
+.sheet .history-section {
+  min-height: 50dvh;
+}
