@@ -1,12 +1,15 @@
 import { useMemo, useState } from 'react';
-import { ExpenseForm } from '../components/ExpenseForm';
-import { AmountInput, BalanceDiff, Delta, Empty, Sheet } from '../components/ui';
+import { ExpenseForm, type ExpenseValues } from '../components/ExpenseForm';
+import { AmountInput, BalanceDiff, Delta, Dialog, Empty, Sheet, Stamp } from '../components/ui';
 import { formatDate, formatMonth, yen } from '../lib/dates';
-import { balanceHistory, debtOf } from '../lib/ledger';
+import { balanceHistory, debtOf, netDelta } from '../lib/ledger';
 import { useApp } from '../lib/store';
-import type { Expense, Payment } from '../lib/types';
+import type { Expense, MemberId, Payment, Shares } from '../lib/types';
+import { other } from '../lib/types';
 
 type Row = { key: string; date: string; seq: number; e?: Expense; p?: Payment };
+type PaymentPatch = { amount: number; date: string };
+type Pending = { type: 'expense'; patch: ExpenseValues } | { type: 'payment'; patch: PaymentPatch } | { type: 'delete' };
 
 const KIND_LABEL: Record<Payment['kind'], string> = {
   amount: '支払い',
@@ -17,7 +20,7 @@ const KIND_LABEL: Record<Payment['kind'], string> = {
 
 /** 履歴一覧（会計タブの中に表示） */
 export function HistoryList({ onToast }: { onToast: (msg: string) => void }) {
-  const { data, dispatch, ledger, name, me } = useApp();
+  const { data, dispatch, ledger, name, me, summary } = useApp();
   const [open, setOpen] = useState<Row | null>(null);
 
   const rows = useMemo(() => {
@@ -44,24 +47,68 @@ export function HistoryList({ onToast }: { onToast: (msg: string) => void }) {
   const itemOf = (id: string) => ledger.items.find((i) => i.expenseId === id);
   const titleOf = (id: string) => data.expenses.find((e) => e.id === id)?.title ?? '（削除済み）';
 
-  // 削除は2回タップで確定（誤操作防止）
-  const [armed, setArmed] = useState(false);
+  const settledOf = (e: Expense) => debtOf(e) > 0 && (itemOf(e.id)?.remaining ?? 0) === 0;
+
+  // 保存・削除は最後に確認ポップアップを出す
+  const [pending, setPending] = useState<Pending | null>(null);
   const close = () => {
     setOpen(null);
-    setArmed(false);
+    setPending(null);
   };
 
-  const remove = () => {
-    if (!open) return;
-    if (!armed) {
-      setArmed(true);
+  const sharesText = (sh: Shares) => ([me, other(me)] as MemberId[]).map((id) => `${name(id)} ${yen(sh[id])}`).join(' / ');
+
+  /** 変更点の一覧 [項目, 前, 後] */
+  const changesOf = (p: Pending): [string, string, string][] => {
+    const out: [string, string, string][] = [];
+    const add = (label: string, a: string, b: string) => a !== b && out.push([label, a, b]);
+    if (p.type === 'expense' && open?.e) {
+      const e = open.e;
+      add('登録名', e.title, p.patch.title);
+      add('金額', yen(e.amount), yen(p.patch.amount));
+      add('払った人', name(e.payer), name(p.patch.payer));
+      add('負担', sharesText(e.shares), sharesText(p.patch.shares));
+      add('日付', formatDate(e.date), formatDate(p.patch.date));
+    }
+    if (p.type === 'payment' && open?.p) {
+      add('金額', yen(open.p.amount), yen(p.patch.amount));
+      add('日付', formatDate(open.p.date), formatDate(p.patch.date));
+    }
+    return out;
+  };
+
+  /** 確定した場合の自分の残高 */
+  const netAfter = (p: Pending) => {
+    if (!open) return summary.net;
+    const oldDelta = netDelta(open, me);
+    if (p.type === 'delete') return summary.net - oldDelta;
+    const next = p.type === 'expense' ? { e: { ...open.e!, ...p.patch } } : { p: { ...open.p!, ...p.patch } };
+    return summary.net - oldDelta + netDelta(next, me);
+  };
+
+  const ask = (p: Pending) => {
+    if (p.type !== 'delete' && changesOf(p).length === 0) {
+      onToast('変更なし');
+      close();
       return;
     }
-    setArmed(false);
-    if (open.e) dispatch({ type: 'deleteExpense', id: open.e.id });
-    if (open.p) dispatch({ type: 'deletePayment', id: open.p.id });
-    onToast('削除しました');
-    setOpen(null);
+    setPending(p);
+  };
+
+  const commit = () => {
+    if (!open || !pending) return;
+    if (pending.type === 'delete') {
+      if (open.e) dispatch({ type: 'deleteExpense', id: open.e.id });
+      if (open.p) dispatch({ type: 'deletePayment', id: open.p.id });
+      onToast('削除しました');
+    } else if (pending.type === 'expense') {
+      dispatch({ type: 'updateExpense', id: open.e!.id, patch: pending.patch });
+      onToast('保存しました');
+    } else {
+      dispatch({ type: 'updatePayment', id: open.p!.id, patch: pending.patch });
+      onToast('保存しました');
+    }
+    close();
   };
 
   return (
@@ -75,7 +122,7 @@ export function HistoryList({ onToast }: { onToast: (msg: string) => void }) {
             {g.rows.map((r) => (
               <li key={r.key}>
                 <button
-                  className={`history-row ${r.e && debtOf(r.e) > 0 && (itemOf(r.e.id)?.remaining ?? 0) === 0 ? 'settled' : ''}`}
+                  className={`history-row ${r.e && settledOf(r.e) ? 'settled' : ''}`}
                   onClick={() => setOpen(r)}
                 >
                   {r.e ? <ExpenseLine e={r.e} /> : <PaymentLine p={r.p!} />}
@@ -89,25 +136,28 @@ export function HistoryList({ onToast }: { onToast: (msg: string) => void }) {
       <Sheet open={!!open} onClose={close} title="編集">
         {open?.e && (
           <>
-            <div className="edit-status">
-              {open.e.subscriptionId && <span className="tag sub">サブスク</span>}
-              <span className="muted small">
-                {(() => {
-                  const it = itemOf(open.e.id);
-                  if (!it) return '';
-                  return it.remaining === 0 ? '精算済' : `残り ${yen(it.remaining)}`;
-                })()}
-              </span>
-            </div>
+            {settledOf(open.e) ? (
+              <div className="settled-banner">
+                <Stamp big />
+                <span>精算済み</span>
+              </div>
+            ) : (
+              (itemOf(open.e.id)?.remaining ?? 0) > 0 && (
+                <div className="edit-status">
+                  <span className="tag open">残り {yen(itemOf(open.e.id)!.remaining)}</span>
+                </div>
+              )
+            )}
+            {open.e.subscriptionId && (
+              <div className="edit-status">
+                <span className="tag sub">サブスク</span>
+              </div>
+            )}
             <ExpenseForm
               key={open.e.id}
               initial={open.e}
               submitLabel="保存"
-              onSubmit={(v) => {
-                dispatch({ type: 'updateExpense', id: open.e!.id, patch: v });
-                onToast('保存しました');
-                close();
-              }}
+              onSubmit={(v) => ask({ type: 'expense', patch: v })}
             />
           </>
         )}
@@ -122,11 +172,7 @@ export function HistoryList({ onToast }: { onToast: (msg: string) => void }) {
             <PaymentEditor
               key={open.p.id}
               payment={open.p}
-              onSave={(patch) => {
-                dispatch({ type: 'updatePayment', id: open.p!.id, patch });
-                onToast('保存しました');
-                close();
-              }}
+              onSave={(patch) => ask({ type: 'payment', patch })}
             />
             <ul className="alloc-list">
               {ledger.payments[open.p.id]?.allocations.map((a, i) => (
@@ -155,17 +201,48 @@ export function HistoryList({ onToast }: { onToast: (msg: string) => void }) {
             <BalanceDiff label="残高" before={balances[open.key].before} after={balances[open.key].after} hideDelta={!!open.p} />
           </div>
         )}
-        <button className={`btn-text danger delete-btn ${armed ? 'armed' : ''}`} onClick={remove}>
-          {armed ? 'もう一度タップで削除' : '削除'}
+        <button className="btn-text danger delete-btn" onClick={() => setPending({ type: 'delete' })}>
+          削除
         </button>
       </Sheet>
+
+      <Dialog
+        open={!!pending}
+        title={pending?.type === 'delete' ? '削除しますか？' : '保存しますか？'}
+        confirmLabel={pending?.type === 'delete' ? '削除' : '保存'}
+        danger={pending?.type === 'delete'}
+        onCancel={() => setPending(null)}
+        onConfirm={commit}
+      >
+        {pending && (
+          <>
+            {pending.type === 'delete' ? (
+              <p className="dialog-target">{open?.e ? `${open.e.title} ${yen(open.e.amount)}` : open?.p ? `${KIND_LABEL[open.p.kind]} ${yen(open.p.amount)}` : ''}</p>
+            ) : (
+              <ul className="change-list">
+                {changesOf(pending).map(([label, a, b]) => (
+                  <li key={label}>
+                    <span className="cl-label">{label}</span>
+                    <span className="cl-before">{a}</span>
+                    <span className="cl-after">→ {b}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {netAfter(pending) !== summary.net && <BalanceDiff before={summary.net} after={netAfter(pending)} hideDelta />}
+          </>
+        )}
+      </Dialog>
     </div>
   );
 
   function ExpenseLine({ e }: { e: Expense }) {
     return (
       <>
-        <span className={`h-icon ${e.subscriptionId ? 'sub' : 'expense'}`}>{e.subscriptionId ? '↻' : '¥'}</span>
+        <span className={`h-icon ${e.subscriptionId ? 'sub' : 'expense'}`}>
+          {e.subscriptionId ? '↻' : '¥'}
+          {settledOf(e) && <Stamp />}
+        </span>
         <span className="h-main">
           <span className="h-title">
             {e.title}

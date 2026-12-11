@@ -1167,7 +1167,8 @@ select.text-input {
   font-weight: 500;
 }
 .history-row.settled .h-icon {
-  opacity: 0.45;
+  color: #c4c8ce;
+  background: #f1f2f4;
 }
 .sheet .expense-form + .alloc-list {
   margin-top: 14px;
@@ -1193,4 +1194,123 @@ button.balance-card:active {
 }
 .sheet .history-section {
   min-height: 50dvh;
+}
+
+/* 済はんこ */
+.h-icon {
+  position: relative;
+}
+.stamp {
+  position: absolute;
+  inset: 3px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--red);
+  border-radius: 50%;
+  color: var(--red);
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1;
+  transform: rotate(-14deg);
+  background: rgba(255, 255, 255, 0.55);
+}
+.stamp.big {
+  position: static;
+  width: 44px;
+  height: 44px;
+  font-size: 22px;
+  border-width: 3px;
+  flex-shrink: 0;
+}
+.settled-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--red-soft);
+  color: var(--red);
+  font-weight: 800;
+  font-size: 18px;
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+}
+
+/* 確認ポップアップ */
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(0, 0, 0, 0.45);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  animation: fade 0.15s;
+}
+.dialog {
+  width: 100%;
+  max-width: 340px;
+  background: #fff;
+  border-radius: 18px;
+  padding: 20px 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: pop 0.18s ease-out;
+}
+.dialog-title {
+  font-weight: 800;
+  font-size: 17px;
+  text-align: center;
+}
+.dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dialog-target {
+  margin: 0;
+  text-align: center;
+  font-weight: 700;
+}
+.dialog-actions {
+  display: flex;
+  gap: 10px;
+}
+.change-list {
+  background: var(--bg);
+  border-radius: 10px;
+  padding: 4px 12px;
+}
+.change-list li {
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr);
+  gap: 0 8px;
+  padding: 8px 0;
+  font-size: 13px;
+}
+.change-list li + li {
+  border-top: 1px dashed #dde0e4;
+}
+.cl-label {
+  grid-row: span 2;
+  color: var(--muted);
+}
+.cl-before {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.cl-after {
+  font-weight: 700;
+}
+@keyframes pop {
+  from {
+    transform: scale(0.92);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dialog,
+  .dialog-backdrop {
+    animation: none;
+  }
 }

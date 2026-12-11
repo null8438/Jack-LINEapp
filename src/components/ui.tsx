@@ -142,3 +142,60 @@ export function BalanceDiff({
 export function Delta({ value }: { value: number }) {
   return <span className={`delta ${value > 0 ? 'pos' : value < 0 ? 'neg' : ''}`}>{value === 0 ? '±¥0' : signed(value)}</span>;
 }
+
+/** 画面中央に出る確認ポップアップ */
+export function Dialog({
+  open,
+  title,
+  children,
+  confirmLabel,
+  danger,
+  onConfirm,
+  onCancel,
+}: {
+  open: boolean;
+  title: string;
+  children?: ReactNode;
+  confirmLabel: string;
+  danger?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopImmediatePropagation();
+        onCancel();
+      }
+    };
+    window.addEventListener('keydown', h, true);
+    return () => window.removeEventListener('keydown', h, true);
+  }, [open, onCancel]);
+  if (!open) return null;
+  return (
+    <div className="dialog-backdrop" onClick={onCancel}>
+      <div className="dialog" role="alertdialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
+        <div className="dialog-title">{title}</div>
+        {children && <div className="dialog-body">{children}</div>}
+        <div className="dialog-actions">
+          <button className="btn-outline" onClick={onCancel}>
+            戻る
+          </button>
+          <button className={danger ? 'btn-danger' : 'btn-primary'} onClick={onConfirm}>
+            {confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** 精算済みのはんこ */
+export function Stamp({ big }: { big?: boolean }) {
+  return (
+    <span className={`stamp ${big ? 'big' : ''}`} aria-label="精算済み">
+      済
+    </span>
+  );
+}
