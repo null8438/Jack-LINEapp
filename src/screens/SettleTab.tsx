@@ -106,7 +106,8 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
               }}
               onBlur={() => typed === '' && setTyping(false)}
             />
-            {!!amount && <BalanceDiff before={net} after={net + diffFor(amountKind, amount)} />}
+            {/* 全額のときは出さない。自分で入力したときだけ、払った後の残高を出す */}
+            {typing && !!amount && <BalanceDiff before={net} after={net + diffFor(amountKind, amount)} hideDelta />}
             <button className="btn-primary" disabled={!amount} onClick={() => amount && setConfirm({ kind: amountKind, amount })}>
               支払う
             </button>
@@ -174,7 +175,7 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
               {name(payer)} → {name(receiver)}
               <b className="confirm-amount">{yen(confirm.amount)}</b>
             </p>
-            <BalanceDiff before={net} after={net + diffFor(confirm.kind, confirm.amount)} />
+            <BalanceDiff before={net} after={net + diffFor(confirm.kind, confirm.amount)} hideDelta />
             <ul className="alloc-list">
               {preview.allocations.map((a, idx) => (
                 <li key={a.expenseId + idx}>

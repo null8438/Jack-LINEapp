@@ -113,7 +113,18 @@ export function Empty({ icon, children }: { icon: string; children: ReactNode })
 const signed = (n: number) => (n > 0 ? `+${yen(n)}` : n < 0 ? `−${yen(-n)}` : yen(0));
 
 /** 残高の差分：「−¥3,590 → −¥2,390（+¥1,200）」 */
-export function BalanceDiff({ before, after, label = '残高' }: { before: number; after: number; label?: string }) {
+export function BalanceDiff({
+  before,
+  after,
+  label = '残高',
+  hideDelta,
+}: {
+  before: number;
+  after: number;
+  label?: string;
+  /** 金額がすぐ近くに出ている所では差分の数字を出さない */
+  hideDelta?: boolean;
+}) {
   const d = after - before;
   return (
     <div className="balance-diff">
@@ -123,7 +134,7 @@ export function BalanceDiff({ before, after, label = '残高' }: { before: numbe
         <span className="bd-arrow">→</span>
         <b className={after > 0 ? 'pos' : after < 0 ? 'neg' : ''}>{signed(after)}</b>
       </span>
-      <span className={`bd-delta ${d > 0 ? 'pos' : d < 0 ? 'neg' : ''}`}>{d === 0 ? '±¥0' : signed(d)}</span>
+      {!hideDelta && <span className={`bd-delta ${d > 0 ? 'pos' : d < 0 ? 'neg' : ''}`}>{d === 0 ? '±¥0' : signed(d)}</span>}
     </div>
   );
 }

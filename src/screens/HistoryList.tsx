@@ -152,7 +152,7 @@ export function HistoryList({ onToast }: { onToast: (msg: string) => void }) {
         )}
         {open && balances[open.key] && (
           <div className="edit-diff">
-            <BalanceDiff label="残高" before={balances[open.key].before} after={balances[open.key].after} />
+            <BalanceDiff label="残高" before={balances[open.key].before} after={balances[open.key].after} hideDelta={!!open.p} />
           </div>
         )}
         <button className={`btn-text danger delete-btn ${armed ? 'armed' : ''}`} onClick={remove}>
