@@ -1,5 +1,4 @@
 import { calcShares } from '../lib/ledger';
-import { yen } from '../lib/dates';
 import { useApp } from '../lib/store';
 import type { MemberId, Shares, SplitMode } from '../lib/types';
 import { other } from '../lib/types';
@@ -31,7 +30,6 @@ export function WhoPicker({
   const { me, data } = useApp();
   const order: MemberId[] = [me, other(me)];
   const selected = forWhom(mode);
-  const shares = calcShares(amount, payer, mode, custom);
 
   const toggle = (id: MemberId) => {
     if (selected.length === 2) onSplit(other(id), custom); // 2人 → 片方を外す
@@ -78,14 +76,14 @@ export function WhoPicker({
       {selected.length === 2 && (
         <div className="who-split">
           <button type="button" className={`chip ${mode === 'half' ? 'active' : ''}`} onClick={() => onSplit('half', custom)}>
-            半分ずつ
+            半分
           </button>
           <button
             type="button"
             className={`chip ${mode === 'custom' ? 'active' : ''}`}
             onClick={() => onSplit('custom', custom.A + custom.B === amount && amount > 0 ? custom : calcShares(amount, payer, 'half'))}
           >
-            金額を指定
+            指定
           </button>
         </div>
       )}
@@ -94,7 +92,7 @@ export function WhoPicker({
         <div className="custom-shares">
           {order.map((id) => (
             <div key={id} className="custom-row">
-              <span>{label(id)}の負担</span>
+              <span>{label(id)}</span>
               <AmountInput
                 value={custom[id] || ''}
                 onChange={(v) => {
@@ -105,13 +103,7 @@ export function WhoPicker({
             </div>
           ))}
         </div>
-      ) : (
-        amount > 0 && (
-          <div className="share-preview">
-            {order.map((id) => `${label(id)} ${yen(shares[id])}`).join(' ／ ')}
-          </div>
-        )
-      )}
+      ) : null}
     </div>
   );
 }

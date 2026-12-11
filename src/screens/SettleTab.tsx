@@ -40,10 +40,6 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
     });
   }, [confirm, data.expenses, data.payments, payer, receiver, today]);
 
-  const amountPreview = useMemo(() => {
-    if (mode !== 'amount' || !amount) return null;
-    return previewPayment(data.expenses, data.payments, { kind: 'amount', from: payer, to: receiver, amount, date: today });
-  }, [mode, amount, data.expenses, data.payments, payer, receiver, today]);
 
   const doPay = () => {
     if (!confirm) return;
@@ -51,7 +47,7 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
       type: 'addPayment',
       payment: { kind: confirm.kind, from: payer, to: receiver, amount: confirm.amount, targetIds: confirm.targetIds, date: today },
     });
-    onToast(`${yen(confirm.amount)} の支払いを記録しました`);
+    onToast('記録しました');
     setConfirm(null);
     setAmount('');
     setSelected(new Set());
@@ -71,65 +67,33 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
           {net > 0 ? '+' : net < 0 ? '−' : ''}
           {yen(Math.abs(net))}
         </div>
-        {(ledger.credit[me] > 0 || ledger.credit[them] > 0) && (
-          <div className="balance-credit">
-            {ledger.credit[me] > 0 && <>あなたのプラス（多く払った分）{yen(ledger.credit[me])}</>}
-            {ledger.credit[them] > 0 && <>{name(them)}のプラス（多く払った分）{yen(ledger.credit[them])}</>}
-          </div>
-        )}
       </section>
 
 
       {/* 支払い */}
       <section className="card">
-        <div className="card-title">
-          会計する<span className="muted small">自分 → {data.members[them].name}</span>
-        </div>
-
-        <button
-          className="btn-primary full-refund"
-          disabled={payerOwes <= 0}
-          onClick={() => setConfirm({ kind: 'full', amount: payerOwes })}
-        >
-          全額返金する {payerOwes > 0 && <span className="btn-sub">{yen(payerOwes)}</span>}
-        </button>
+        {payerOwes > 0 && (
+          <button
+            className="btn-primary full-refund"
+            onClick={() => setConfirm({ kind: 'full', amount: payerOwes })}
+          >
+            全額返金 {payerOwes > 0 && <span className="btn-sub">{yen(payerOwes)}</span>}
+          </button>
+        )}
 
         <Segmented
           value={mode}
           onChange={setMode}
           options={[
-            { value: 'amount', label: '金額を入力' },
-            { value: 'select', label: '項目を選んで払う' },
+            { value: 'amount', label: '金額' },
+            { value: 'select', label: '項目' },
           ]}
         />
 
         {mode === 'amount' ? (
           <div className="pay-amount">
             <AmountInput value={amount} onChange={setAmount} large />
-            <p className="muted small">古い順に支払ったことになります。多く払った分はプラスになります。</p>
             {!!amount && <BalanceDiff before={net} after={net + diffFor('amount', amount)} />}
-            {amountPreview && (
-              <ul className="alloc-list">
-                {amountPreview.allocations.map((a) => (
-                  <li key={a.expenseId}>
-                    <span>{titleOf(a.expenseId)}</span>
-                    <span>{yen(a.amount)}</span>
-                  </li>
-                ))}
-                {amountPreview.cancelledCredit > 0 && (
-                  <li>
-                    <span>{name(receiver)}のプラスを返す</span>
-                    <span>{yen(amountPreview.cancelledCredit)}</span>
-                  </li>
-                )}
-                {amountPreview.toCredit > 0 && (
-                  <li className="plus">
-                    <span>{name(payer)}のプラスになる</span>
-                    <span>+{yen(amountPreview.toCredit)}</span>
-                  </li>
-                )}
-              </ul>
-            )}
             <button className="btn-primary" disabled={!amount} onClick={() => amount && setConfirm({ kind: 'amount', amount })}>
               支払う
             </button>
@@ -137,7 +101,7 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
         ) : (
           <div className="pay-select">
             {payerOpen.length === 0 ? (
-              <Empty icon="✓">{name(payer)}の未精算の項目はありません</Empty>
+              <Empty icon="✓">なし</Empty>
             ) : (
               <>
                 <div className="select-all">
@@ -147,7 +111,7 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
                       setSelected(selected.size === payerOpen.length ? new Set() : new Set(payerOpen.map((i) => i.expenseId)))
                     }
                   >
-                    {selected.size === payerOpen.length ? 'すべて解除' : 'すべて選択'}
+                    {selected.size === payerOpen.length ? '解除' : 'すべて'}
                   </button>
                 </div>
                 <ul className="item-list">
@@ -174,7 +138,7 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
                   disabled={selectedTotal <= 0}
                   onClick={() => setConfirm({ kind: 'select', amount: selectedTotal, targetIds: [...selected] })}
                 >
-                  選択した{selected.size}件を支払う {selectedTotal > 0 && <span className="btn-sub">{yen(selectedTotal)}</span>}
+                  支払う {selectedTotal > 0 && <span className="btn-sub">{yen(selectedTotal)}</span>}
                 </button>
               </>
             )}
@@ -188,7 +152,7 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
         onChange={setView}
         options={[
           { value: 'history', label: '履歴' },
-          { value: 'open', label: `未精算 ${myOpen.length + theirOpen.length}件` },
+          { value: 'open', label: `未精算 ${myOpen.length + theirOpen.length}` },
         ]}
       />
       {view === 'history' ? (
@@ -196,11 +160,11 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
       ) : (
         <section className="card">
           {myOpen.length === 0 && theirOpen.length === 0 ? (
-            <Empty icon="✓">未精算はありません</Empty>
+            <Empty icon="✓">なし</Empty>
           ) : (
             <>
               <div className="card-title">
-                {myOpen.length ? `${data.members[them].name}に払う項目` : `${data.members[them].name}から受け取る項目`}
+                {myOpen.length ? '払う' : '受け取る'}
                 <span className="count">{myOpen.length + theirOpen.length}</span>
               </div>
               <ul className="item-list">
@@ -218,7 +182,7 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
       <Sheet
         open={!!confirm}
         onClose={() => setConfirm(null)}
-        title={confirm?.kind === 'full' ? '全額返金の確認' : '支払いの確認'}
+        title={confirm?.kind === 'full' ? '全額返金' : '支払い'}
       >
         {confirm && preview && (
           <div className="confirm">
@@ -236,23 +200,23 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
               ))}
               {preview.cancelledCredit > 0 && (
                 <li>
-                  <span>{name(receiver)}のプラスを返す</span>
+                  <span>{name(receiver)}の過払い分</span>
                   <span>{yen(preview.cancelledCredit)}</span>
                 </li>
               )}
               {preview.toCredit > 0 && (
                 <li className="plus">
-                  <span>{name(payer)}のプラスになる</span>
+                  <span>過払い（プラス）</span>
                   <span>+{yen(preview.toCredit)}</span>
                 </li>
               )}
             </ul>
             <div className="sheet-actions">
               <button className="btn-outline" onClick={() => setConfirm(null)}>
-                キャンセル
+                戻る
               </button>
               <button className="btn-primary" onClick={doPay}>
-                確定する
+                確定
               </button>
             </div>
           </div>
@@ -272,7 +236,7 @@ export function DebtRow({ item }: { item: DebtItem }) {
       </div>
       <div className="debt-right">
         <span className="debt-remaining">{yen(item.remaining)}</span>
-        {item.paid > 0 && <span className="debt-partial">一部支払済 {yen(item.paid)}/{yen(item.amount)}</span>}
+        {item.paid > 0 && <span className="debt-partial">{yen(item.paid)}/{yen(item.amount)}</span>}
       </div>
       {item.paid > 0 && (
         <div className="progress">

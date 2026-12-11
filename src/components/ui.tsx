@@ -107,7 +107,7 @@ export function Empty({ icon, children }: { icon: string; children: ReactNode })
 const signed = (n: number) => (n > 0 ? `+${yen(n)}` : n < 0 ? `−${yen(-n)}` : yen(0));
 
 /** 残高の差分：「−¥3,590 → −¥2,390（+¥1,200）」 */
-export function BalanceDiff({ before, after, label = 'あなたの残高' }: { before: number; after: number; label?: string }) {
+export function BalanceDiff({ before, after, label = '残高' }: { before: number; after: number; label?: string }) {
   const d = after - before;
   return (
     <div className="balance-diff">

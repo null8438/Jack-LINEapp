@@ -201,7 +201,7 @@ export function AppProvider({ me, children }: { me: MemberId; children: ReactNod
       today: todayOf(data),
       ledger,
       summary: summarize(ledger, me),
-      name: (id) => (id === me ? `${data.members[id].name}（自分）` : data.members[id].name),
+      name: (id) => (id === me ? '自分' : data.members[id].name),
     };
   }, [data, me]);
 

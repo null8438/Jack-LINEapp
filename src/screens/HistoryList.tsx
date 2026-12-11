@@ -1,18 +1,16 @@
 import { useMemo, useState } from 'react';
 import { ExpenseForm } from '../components/ExpenseForm';
-import { AmountInput, BalanceDiff, Delta, Empty, Field, Segmented, Sheet } from '../components/ui';
+import { AmountInput, BalanceDiff, Delta, Empty, Sheet } from '../components/ui';
 import { formatDate, formatMonth, yen } from '../lib/dates';
 import { balanceHistory, debtOf } from '../lib/ledger';
 import { useApp } from '../lib/store';
 import type { Expense, Payment } from '../lib/types';
-import { other } from '../lib/types';
 
-type Filter = 'all' | 'expense' | 'payment' | 'sub';
 type Row = { key: string; date: string; seq: number; e?: Expense; p?: Payment };
 
 const KIND_LABEL: Record<Payment['kind'], string> = {
-  amount: '支払い（古い順）',
-  select: '支払い（項目指定）',
+  amount: '支払い',
+  select: '支払い',
   full: '全額返金',
   offset: '相殺',
 };
@@ -20,7 +18,6 @@ const KIND_LABEL: Record<Payment['kind'], string> = {
 /** 履歴一覧（会計タブの中に表示） */
 export function HistoryList({ onToast }: { onToast: (msg: string) => void }) {
   const { data, dispatch, ledger, name, me } = useApp();
-  const [filter, setFilter] = useState<Filter>('all');
   const [open, setOpen] = useState<Row | null>(null);
 
   const rows = useMemo(() => {
@@ -29,11 +26,8 @@ export function HistoryList({ onToast }: { onToast: (msg: string) => void }) {
       ...data.payments.map((p) => ({ key: p.id, date: p.date, seq: p.seq, p })),
     ];
     return all
-      .filter((r) =>
-        filter === 'all' ? true : filter === 'payment' ? !!r.p : filter === 'sub' ? !!r.e?.subscriptionId : !!r.e && !r.e.subscriptionId,
-      )
       .sort((a, b) => (a.date === b.date ? b.seq - a.seq : a.date < b.date ? 1 : -1));
-  }, [data.expenses, data.payments, filter]);
+  }, [data.expenses, data.payments]);
 
   const groups = useMemo(() => {
     const g: { month: string; rows: Row[] }[] = [];
@@ -72,18 +66,7 @@ export function HistoryList({ onToast }: { onToast: (msg: string) => void }) {
 
   return (
     <div className="history-section">
-      <Segmented
-        value={filter}
-        onChange={setFilter}
-        options={[
-          { value: 'all', label: 'すべて' },
-          { value: 'expense', label: '立替' },
-          { value: 'payment', label: '会計' },
-          { value: 'sub', label: 'サブスク' },
-        ]}
-      />
-
-      {groups.length === 0 && <Empty icon="🕘">履歴はまだありません</Empty>}
+      {groups.length === 0 && <Empty icon="🕘">なし</Empty>}
 
       {groups.map((g) => (
         <section key={g.month} className="history-group">
@@ -91,8 +74,11 @@ export function HistoryList({ onToast }: { onToast: (msg: string) => void }) {
           <ul className="history-list">
             {g.rows.map((r) => (
               <li key={r.key}>
-                <button className="history-row" onClick={() => setOpen(r)}>
-                  {r.e ? <ExpenseLine e={r.e} settled={(itemOf(r.e.id)?.remaining ?? 0) === 0} /> : <PaymentLine p={r.p!} />}
+                <button
+                  className={`history-row ${r.e && debtOf(r.e) > 0 && (itemOf(r.e.id)?.remaining ?? 0) === 0 ? 'settled' : ''}`}
+                  onClick={() => setOpen(r)}
+                >
+                  {r.e ? <ExpenseLine e={r.e} /> : <PaymentLine p={r.p!} />}
                 </button>
               </li>
             ))}
@@ -100,27 +86,23 @@ export function HistoryList({ onToast }: { onToast: (msg: string) => void }) {
         </section>
       ))}
 
-      <Sheet open={!!open} onClose={close} title={open?.e ? '立替を編集' : '会計を編集'}>
+      <Sheet open={!!open} onClose={close} title="編集">
         {open?.e && (
           <>
             <div className="edit-status">
               {open.e.subscriptionId && <span className="tag sub">サブスク</span>}
               <span className="muted small">
-                {debtOf(open.e) === 0
-                  ? '精算なし'
-                  : (() => {
-                      const it = itemOf(open.e.id);
-                      if (!it) return '';
-                      return it.remaining === 0
-                        ? '精算済み'
-                        : `${name(other(open.e.payer))}の残り ${yen(it.remaining)}（${yen(it.paid)} 支払済）`;
-                    })()}
+                {(() => {
+                  const it = itemOf(open.e.id);
+                  if (!it) return '';
+                  return it.remaining === 0 ? '精算済' : `残り ${yen(it.remaining)}`;
+                })()}
               </span>
             </div>
             <ExpenseForm
               key={open.e.id}
               initial={open.e}
-              submitLabel="保存する"
+              submitLabel="保存"
               onSubmit={(v) => {
                 dispatch({ type: 'updateExpense', id: open.e!.id, patch: v });
                 onToast('保存しました');
@@ -132,16 +114,10 @@ export function HistoryList({ onToast }: { onToast: (msg: string) => void }) {
         {open?.p && (
           <>
             <dl className="detail">
-              <dt>種類</dt>
-              <dd>{KIND_LABEL[open.p.kind]}</dd>
-              {open.p.kind !== 'offset' && (
-                <>
-                  <dt>支払い</dt>
-                  <dd>
-                    {name(open.p.from)} → {name(open.p.to)}
-                  </dd>
-                </>
-              )}
+              <dt>{KIND_LABEL[open.p.kind]}</dt>
+              <dd>
+                {name(open.p.from)} → {name(open.p.to)}
+              </dd>
             </dl>
             <PaymentEditor
               key={open.p.id}
@@ -152,7 +128,6 @@ export function HistoryList({ onToast }: { onToast: (msg: string) => void }) {
                 close();
               }}
             />
-            <div className="muted small">充当先</div>
             <ul className="alloc-list">
               {ledger.payments[open.p.id]?.allocations.map((a, i) => (
                 <li key={a.expenseId + i}>
@@ -177,29 +152,26 @@ export function HistoryList({ onToast }: { onToast: (msg: string) => void }) {
         )}
         {open && balances[open.key] && (
           <div className="edit-diff">
-            <BalanceDiff label="この記録によるあなたの残高の変化（保存前）" before={balances[open.key].before} after={balances[open.key].after} />
+            <BalanceDiff label="残高" before={balances[open.key].before} after={balances[open.key].after} />
           </div>
         )}
         <button className={`btn-text danger delete-btn ${armed ? 'armed' : ''}`} onClick={remove}>
-          {armed ? 'もう一度タップすると削除します' : 'この記録を削除'}
+          {armed ? 'もう一度タップで削除' : '削除'}
         </button>
       </Sheet>
     </div>
   );
 
-  function ExpenseLine({ e, settled }: { e: Expense; settled: boolean }) {
-    const owe = debtOf(e);
+  function ExpenseLine({ e }: { e: Expense }) {
     return (
       <>
         <span className={`h-icon ${e.subscriptionId ? 'sub' : 'expense'}`}>{e.subscriptionId ? '↻' : '¥'}</span>
         <span className="h-main">
           <span className="h-title">
             {e.title}
-            {owe > 0 && <span className={`tag ${settled ? 'done' : 'open'}`}>{settled ? '精算済' : '未精算'}</span>}
           </span>
           <span className="h-sub">
-            {formatDate(e.date)}・{data.members[e.payer].name}が支払い
-            {owe > 0 && `・${data.members[other(e.payer)].name}の負担 ${yen(owe)}`}
+            {formatDate(e.date)}・{name(e.payer)}
           </span>
         </span>
         <Right id={e.id} amount={yen(e.amount)} />
@@ -224,8 +196,7 @@ export function HistoryList({ onToast }: { onToast: (msg: string) => void }) {
         <span className="h-main">
           <span className="h-title">{KIND_LABEL[p.kind]}</span>
           <span className="h-sub">
-            {formatDate(p.date)}
-            {p.kind !== 'offset' && `・${data.members[p.from].name} → ${data.members[p.to].name}`}
+            {formatDate(p.date)}・{name(p.from)}
           </span>
         </span>
         <Right id={p.id} amount={yen(p.amount)} payment />
@@ -242,14 +213,10 @@ function PaymentEditor({ payment, onSave }: { payment: Payment; onSave: (patch: 
   const changed = amount !== payment.amount || date !== payment.date;
   return (
     <div className="expense-form">
-      <Field label="金額">
-        <AmountInput value={amount} onChange={setAmount} large />
-      </Field>
-      <Field label="日付">
-        <input type="date" className="text-input" value={date} max={today} onChange={(e) => setDate(e.target.value || payment.date)} />
-      </Field>
+      <AmountInput value={amount} onChange={setAmount} large />
+      <input type="date" className="text-input" aria-label="日付" value={date} max={today} onChange={(e) => setDate(e.target.value || payment.date)} />
       <button className="btn-primary" disabled={!amount || !changed} onClick={() => amount && onSave({ amount, date })}>
-        保存する
+        保存
       </button>
     </div>
   );

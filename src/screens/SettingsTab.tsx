@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AmountInput, Avatar, Empty, Field, Segmented, Sheet } from '../components/ui';
+import { AmountInput, Avatar, Field, Segmented, Sheet } from '../components/ui';
 import { WhoPicker } from '../components/WhoPicker';
 import type { Session } from '../lib/auth';
 import { formatDate, realToday, yen } from '../lib/dates';
@@ -25,44 +25,31 @@ export function SettingsTab({
 
   return (
     <div className="tab-body">
-      <section className="card profile">
-        <Avatar name={data.members[me].name} url={session.pictureUrl} me />
-        <div>
-          <div className="profile-name">{data.members[me].name}</div>
-          <div className="muted small">{session.mock ? 'テストログイン中' : 'LINEでログイン中'}</div>
-        </div>
-      </section>
-
       <section className="card">
-        <div className="card-title">メンバー</div>
-        {(['A', 'B'] as MemberId[]).map((id) => (
-          <Field key={id} label={id === me ? 'あなたの表示名' : 'パートナーの表示名'}>
+        <div className="card-title">名前</div>
+        {([me, them] as MemberId[]).map((id) => (
+          <div key={id} className="name-row">
+            <Avatar name={data.members[id].name} url={id === me ? session.pictureUrl : undefined} me={id === me} />
             <input
               className="text-input"
+              aria-label={id === me ? '自分の名前' : '相手の名前'}
               value={data.members[id].name}
               maxLength={12}
               onChange={(e) => dispatch({ type: 'updateMember', id, patch: { name: e.target.value } })}
             />
-          </Field>
+          </div>
         ))}
-        <button className="btn-outline" onClick={() => onToast('招待リンクは本番版で使えます')}>
-          LINEでパートナーを招待
-        </button>
       </section>
 
       <section className="card">
         <div className="card-title-row">
           <div className="card-title">サブスク</div>
           <button className="btn-small" onClick={() => setEditing({})}>
-            ＋ サブスク追加
+            ＋ 追加
           </button>
         </div>
         {data.subscriptions.length === 0 ? (
-          <Empty icon="↻">
-            2人で使っていて片方が払っているサブスクを登録すると、
-            <br />
-            引き落とし日に自動で立替が追加されます
-          </Empty>
+          <p className="muted small">なし</p>
         ) : (
           <ul className="sub-list">
             {data.subscriptions.map((s) => (
@@ -75,7 +62,7 @@ export function SettingsTab({
                       {!s.active && <span className="tag">停止中</span>}
                     </span>
                     <span className="h-sub">
-                      {cycleLabel(s)}・{data.members[s.payer].name}が支払い
+                      {cycleLabel(s)}・{name(s.payer)}
                       {s.active && nextOccurrence(s, today) && `・次回 ${formatDate(nextOccurrence(s, today))}`}
                     </span>
                   </span>
@@ -88,11 +75,11 @@ export function SettingsTab({
       </section>
 
       <section className="card test-tools">
-        <div className="card-title">テスト用ツール</div>
+        <div className="card-title">テスト</div>
         <button className="btn-outline" onClick={onSwitchUser}>
-          {data.members[them].name}の画面に切り替える
+          {data.members[them].name}の画面へ
         </button>
-        <Field group label="今日の日付（サブスクの自動計上を確認）" hint={data.debugToday ? '日付をシミュレーション中' : '実際の日付を使用中'}>
+        <Field group label="今日の日付">
           <div className="row">
             <input
               type="date"
@@ -111,13 +98,13 @@ export function SettingsTab({
           className="btn-outline"
           onClick={() => {
             dispatch({ type: 'loadSample' });
-            onToast('サンプルデータを入れました');
+            onToast('入れました');
           }}
         >
-          サンプルデータを入れる
+          サンプルを入れる
         </button>
         <button className="btn-danger-outline" onClick={() => setConfirmReset(true)}>
-          データをすべて削除
+          全削除
         </button>
       </section>
 
@@ -125,11 +112,11 @@ export function SettingsTab({
         ログアウト
       </button>
 
-      <Sheet open={confirmReset} onClose={() => setConfirmReset(false)} title="データをすべて削除">
-        <p>立替・会計・サブスクの記録をすべて削除します。元に戻せません。</p>
+      <Sheet open={confirmReset} onClose={() => setConfirmReset(false)} title="全削除">
+        <p>元に戻せません。</p>
         <div className="sheet-actions">
           <button className="btn-outline" onClick={() => setConfirmReset(false)}>
-            キャンセル
+            戻る
           </button>
           <button
             className="btn-danger"
@@ -139,12 +126,12 @@ export function SettingsTab({
               onToast('削除しました');
             }}
           >
-            削除する
+            削除
           </button>
         </div>
       </Sheet>
 
-      <Sheet open={!!editing} onClose={() => setEditing(null)} title={editing?.id ? 'サブスクを編集' : 'サブスク追加'}>
+      <Sheet open={!!editing} onClose={() => setEditing(null)} title="サブスク">
         {editing && (
           <SubscriptionForm
             initial={editing}
@@ -152,20 +139,19 @@ export function SettingsTab({
             onSave={(sub) => {
               dispatch({ type: 'saveSubscription', sub });
               setEditing(null);
-              onToast(editing.id ? '保存しました' : `「${sub.name}」を追加しました`);
+              onToast(editing.id ? '保存しました' : '追加しました');
             }}
             onDelete={
               editing.id
                 ? () => {
                     dispatch({ type: 'deleteSubscription', id: editing.id! });
                     setEditing(null);
-                    onToast('サブスクを削除しました（登録済みの立替は残ります）');
+                    onToast('削除しました');
                   }
                 : undefined
             }
             defaultPayer={me}
             today={today}
-            name={name}
           />
         )}
       </Sheet>
@@ -180,7 +166,6 @@ function SubscriptionForm({
   onDelete,
   defaultPayer,
   today,
-  name,
 }: {
   initial: Partial<Subscription>;
   onSave: (s: Omit<Subscription, 'id' | 'createdAt'> & { id?: string }) => void;
@@ -188,7 +173,6 @@ function SubscriptionForm({
   onDelete?: () => void;
   defaultPayer: MemberId;
   today: string;
-  name: (id: MemberId) => string;
 }) {
   const [subName, setSubName] = useState(initial.name ?? '');
   const [amount, setAmount] = useState<number | ''>(initial.amount ?? '');
@@ -207,12 +191,8 @@ function SubscriptionForm({
 
   return (
     <div className="sub-form">
-      <Field label="サブスク名">
-        <input className="text-input" placeholder="例：Netflix、Spotify" value={subName} maxLength={40} onChange={(e) => setSubName(e.target.value)} />
-      </Field>
-      <Field label="金額">
-        <AmountInput value={amount} onChange={setAmount} />
-      </Field>
+      <input className="text-input" placeholder="サブスク名" aria-label="サブスク名" value={subName} maxLength={40} onChange={(e) => setSubName(e.target.value)} />
+      <AmountInput value={amount} onChange={setAmount} />
       <WhoPicker
         amount={amt}
         payer={payer}
@@ -224,8 +204,7 @@ function SubscriptionForm({
           setCustom(c);
         }}
       />
-      <Field label="周期" group>
-        <Segmented
+      <Segmented
           value={cycle}
           onChange={setCycle}
           options={[
@@ -233,8 +212,7 @@ function SubscriptionForm({
             { value: 'yearly', label: '毎年' },
           ]}
         />
-      </Field>
-      <Field label="引き落とし日" group hint="29〜31日は、その日がない月は月末になります">
+      <Field label="引き落とし日" group>
         <div className="row">
           {cycle === 'yearly' && (
             <select className="text-input" value={billingMonth} onChange={(e) => setBillingMonth(Number(e.target.value))}>
@@ -254,18 +232,18 @@ function SubscriptionForm({
           </select>
         </div>
       </Field>
-      <Field label="開始日" hint="開始日以降の引き落とし日に、自動で立替が登録されます">
+      <Field label="開始日">
         <input type="date" className="text-input" value={startDate} onChange={(e) => setStartDate(e.target.value || today)} />
       </Field>
       {initial.id && (
         <label className="check-row toggle">
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
-          <span>有効（オフにすると自動登録を停止）</span>
+          <span>有効</span>
         </label>
       )}
       <div className="sheet-actions">
         <button className="btn-outline" onClick={onCancel}>
-          キャンセル
+          戻る
         </button>
         <button
           className="btn-primary"
@@ -292,7 +270,7 @@ function SubscriptionForm({
       </div>
       {onDelete && (
         <button className="btn-text danger" onClick={onDelete}>
-          このサブスクを削除
+          削除
         </button>
       )}
     </div>

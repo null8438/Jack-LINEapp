@@ -1151,3 +1151,29 @@ select.text-input {
   display: block;
   margin: 16px 0 6px;
 }
+.name-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.name-row .avatar {
+  width: 36px;
+  height: 36px;
+  font-size: 15px;
+}
+.header-balance[hidden] {
+  display: block;
+  visibility: hidden;
+}
+/* 精算済みの立替は薄く */
+.history-row.settled .h-title,
+.history-row.settled .h-amount {
+  color: var(--muted);
+  font-weight: 500;
+}
+.history-row.settled .h-icon {
+  opacity: 0.45;
+}
+.sheet .expense-form + .alloc-list {
+  margin-top: 14px;
+}

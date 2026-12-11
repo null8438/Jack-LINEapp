@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { IconPlus, IconSettings, IconWallet } from './components/icons';
 import { Avatar } from './components/ui';
 import { loadSession, lineLogout, saveSession, type Session } from './lib/auth';
-import { yen } from './lib/dates';
+import { formatDate, yen } from './lib/dates';
 import { AppProvider, useApp } from './lib/store';
 import { other } from './lib/types';
 import { AddTab } from './screens/AddTab';
@@ -64,12 +64,13 @@ function Main({ session, onSwitchUser, onLogout }: { session: Session; onSwitchU
           <Avatar name={data.members[them].name} />
         </div>
         <h1>{titles[tab]}</h1>
-        <div className={`header-balance ${summary.net > 0 ? 'plus' : summary.net < 0 ? 'minus' : ''}`}>
+        {/* 会計タブは残高カードがあるので出さない */}
+        <div className={`header-balance ${summary.net > 0 ? 'plus' : summary.net < 0 ? 'minus' : ''}`} hidden={tab === 'settle'}>
           {summary.net > 0 ? '+' : summary.net < 0 ? '−' : ''}
           {yen(Math.abs(summary.net))}
         </div>
       </header>
-      {data.debugToday && <div className="debug-banner">テスト中：今日を {data.debugToday} として表示</div>}
+      {data.debugToday && <div className="debug-banner">テスト日付 {formatDate(data.debugToday)}</div>}
 
       <main>
         {tab === 'settle' && <SettleTab onToast={showToast} />}

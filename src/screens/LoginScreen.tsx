@@ -22,9 +22,7 @@ export function LoginScreen({ onLogin }: { onLogin: (s: Session) => void }) {
       <div className="login-hero">
         <div className="login-logo">¥</div>
         <h1>ふたり会計</h1>
-        <p>2人の立替・割り勘・サブスクを
-          <br />
-          かんたんに精算</p>
+        <p>2人の割り勘</p>
       </div>
 
       {step === 'top' ? (
@@ -33,25 +31,20 @@ export function LoginScreen({ onLogin }: { onLogin: (s: Session) => void }) {
             <span className="line-mark">LINE</span>
             LINEでログイン
           </button>
-          {!LIFF_ID && <p className="login-note">テスト版：実際のLINE認証は行いません</p>}
+          {!LIFF_ID && <p className="login-note">テスト版</p>}
         </div>
       ) : (
         <div className="login-actions">
-          <p className="login-pick-title">どちらのユーザーとして使いますか？</p>
+          <p className="login-pick-title">ユーザーを選択</p>
           <button className="btn-outline" onClick={() => login('A')}>
-            ユーザーA（たくみ）
+            たくみ
           </button>
           <button className="btn-outline" onClick={() => login('B')}>
-            ユーザーB（パートナー）
+            パートナー
           </button>
           <button className="btn-text" onClick={() => setStep('top')}>
             戻る
           </button>
-          <p className="login-note">
-            本番ではLINEアカウントと招待リンクで自動的にペアになります。
-            <br />
-            テストでは設定タブからいつでも切り替えできます。
-          </p>
         </div>
       )}
     </div>
