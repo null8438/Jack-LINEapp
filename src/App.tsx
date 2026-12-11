@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { IconHistory, IconPlus, IconSettings, IconWallet } from './components/icons';
+import { IconPlus, IconSettings, IconWallet } from './components/icons';
 import { Avatar } from './components/ui';
 import { loadSession, lineLogout, saveSession, type Session } from './lib/auth';
 import { yen } from './lib/dates';
 import { AppProvider, useApp } from './lib/store';
 import { other } from './lib/types';
 import { AddTab } from './screens/AddTab';
-import { HistoryTab } from './screens/HistoryTab';
 import { LoginScreen } from './screens/LoginScreen';
 import { SettingsTab } from './screens/SettingsTab';
 import { SettleTab } from './screens/SettleTab';
 
-type Tab = 'settle' | 'add' | 'history' | 'settings';
+type Tab = 'settle' | 'add' | 'settings';
 
 export function App() {
   const [session, setSession] = useState<Session | null>(loadSession);
@@ -39,7 +38,8 @@ export function App() {
 
 function Main({ session, onSwitchUser, onLogout }: { session: Session; onSwitchUser: () => void; onLogout: () => void }) {
   const { data, me, them, summary } = useApp();
-  const [tab, setTab] = useState<Tab>('settle');
+  // リンクを開いたら最初は追加タブ
+  const [tab, setTab] = useState<Tab>('add');
   const [toast, setToast] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
 
@@ -53,7 +53,7 @@ function Main({ session, onSwitchUser, onLogout }: { session: Session; onSwitchU
     window.scrollTo(0, 0);
   }, [tab]);
 
-  const titles: Record<Tab, string> = { settle: '会計', add: '追加', history: '履歴', settings: '設定' };
+  const titles: Record<Tab, string> = { settle: '会計', add: '追加', settings: '設定' };
 
   return (
     <div className="app">
@@ -80,7 +80,6 @@ function Main({ session, onSwitchUser, onLogout }: { session: Session; onSwitchU
             }}
           />
         )}
-        {tab === 'history' && <HistoryTab onToast={showToast} />}
         {tab === 'settings' && (
           <SettingsTab
             session={session}
@@ -93,16 +92,14 @@ function Main({ session, onSwitchUser, onLogout }: { session: Session; onSwitchU
         )}
       </main>
 
-      {tab !== 'add' && (
-        <button className="fab" aria-label="追加" onClick={() => setTab('add')}>
-          ＋
-        </button>
-      )}
-
       <nav className="tabbar">
         <TabButton active={tab === 'settle'} onClick={() => setTab('settle')} icon={<IconWallet />} label="会計" badge={summary.myOpen.length} />
-        <TabButton active={tab === 'add'} onClick={() => setTab('add')} icon={<IconPlus />} label="追加" />
-        <TabButton active={tab === 'history'} onClick={() => setTab('history')} icon={<IconHistory />} label="履歴" />
+        <button className={`tab tab-add ${tab === 'add' ? 'active' : ''}`} onClick={() => setTab('add')} aria-label="追加" aria-current={tab === 'add' ? 'page' : undefined}>
+          <span className="add-circle">
+            <IconPlus />
+          </span>
+          <span className="tab-label">追加</span>
+        </button>
         <TabButton active={tab === 'settings'} onClick={() => setTab('settings')} icon={<IconSettings />} label="設定" />
       </nav>
 

@@ -16,7 +16,8 @@ const KIND_LABEL: Record<Payment['kind'], string> = {
   offset: '相殺',
 };
 
-export function HistoryTab({ onToast }: { onToast: (msg: string) => void }) {
+/** 履歴一覧（会計タブの中に表示） */
+export function HistoryList({ onToast }: { onToast: (msg: string) => void }) {
   const { data, dispatch, ledger, name, me } = useApp();
   const [filter, setFilter] = useState<Filter>('all');
   const [open, setOpen] = useState<Row | null>(null);
@@ -57,7 +58,7 @@ export function HistoryTab({ onToast }: { onToast: (msg: string) => void }) {
   };
 
   return (
-    <div className="tab-body">
+    <div className="history-section">
       <Segmented
         value={filter}
         onChange={setFilter}

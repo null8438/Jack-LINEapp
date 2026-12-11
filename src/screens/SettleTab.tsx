@@ -3,6 +3,7 @@ import { AmountInput, BalanceDiff, Empty, Segmented, Sheet } from '../components
 import { formatDate, yen } from '../lib/dates';
 import { previewPayment, type DebtItem } from '../lib/ledger';
 import { useApp } from '../lib/store';
+import { HistoryList } from './HistoryList';
 import type { MemberId, PaymentKind } from '../lib/types';
 import { other } from '../lib/types';
 
@@ -16,6 +17,7 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
   const [payer, setPayer] = useState<MemberId>(net > 0 ? them : me);
   const receiver = other(payer);
   const [mode, setMode] = useState<Mode>('amount');
+  const [view, setView] = useState<'history' | 'open'>('history');
   const [amount, setAmount] = useState<number | ''>('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState<null | { kind: PaymentKind; amount: number; targetIds?: string[] }>(null);
@@ -209,39 +211,53 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
         )}
       </section>
 
-      {/* 未精算一覧 */}
-      <section className="card">
-        <div className="card-title">
-          あなたが払う項目 <span className="count">{myOpen.length}</span>
-        </div>
-        {myOpen.length ? (
-          <ul className="item-list">
-            {myOpen.map((i) => (
-              <li key={i.expenseId}>
-                <DebtRow item={i} />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted small">ありません</p>
-        )}
-      </section>
-      <section className="card">
-        <div className="card-title">
-          {data.members[them].name}から受け取る項目 <span className="count">{theirOpen.length}</span>
-        </div>
-        {theirOpen.length ? (
-          <ul className="item-list">
-            {theirOpen.map((i) => (
-              <li key={i.expenseId}>
-                <DebtRow item={i} />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted small">ありません</p>
-        )}
-      </section>
+      {/* 履歴・未精算 */}
+      <Segmented
+        value={view}
+        onChange={setView}
+        options={[
+          { value: 'history', label: '履歴' },
+          { value: 'open', label: `未精算 ${myOpen.length + theirOpen.length}件` },
+        ]}
+      />
+      {view === 'history' ? (
+        <HistoryList onToast={onToast} />
+      ) : (
+        <>
+          <section className="card">
+            <div className="card-title">
+              あなたが払う項目 <span className="count">{myOpen.length}</span>
+            </div>
+            {myOpen.length ? (
+              <ul className="item-list">
+                {myOpen.map((i) => (
+                  <li key={i.expenseId}>
+                    <DebtRow item={i} />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted small">ありません</p>
+            )}
+          </section>
+          <section className="card">
+            <div className="card-title">
+              {data.members[them].name}から受け取る項目 <span className="count">{theirOpen.length}</span>
+            </div>
+            {theirOpen.length ? (
+              <ul className="item-list">
+                {theirOpen.map((i) => (
+                  <li key={i.expenseId}>
+                    <DebtRow item={i} />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted small">ありません</p>
+            )}
+          </section>
+        </>
+      )}
 
       <Sheet
         open={!!confirm}
