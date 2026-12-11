@@ -41,6 +41,7 @@ function Main({ session, onSwitchUser, onLogout }: { session: Session; onSwitchU
   // リンクを開いたら最初は追加タブ
   const [tab, setTab] = useState<Tab>('add');
   const [toast, setToast] = useState<string | null>(null);
+  const [addKey, setAddKey] = useState(0);
   const timer = useRef<number | undefined>(undefined);
 
   const showToast = useCallback((msg: string) => {
@@ -74,9 +75,11 @@ function Main({ session, onSwitchUser, onLogout }: { session: Session; onSwitchU
         {tab === 'settle' && <SettleTab onToast={showToast} />}
         {tab === 'add' && (
           <AddTab
+            key={addKey}
             onDone={(m) => {
+              // 登録後も追加タブのまま。フォームを空にして続けて入力できるようにする
               showToast(m);
-              setTab('settle');
+              setAddKey((k) => k + 1);
             }}
           />
         )}

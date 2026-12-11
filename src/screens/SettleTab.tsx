@@ -26,10 +26,6 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
   // 全額返金は相殺後の差額
   const payerOwes = Math.max(0, payer === me ? iOwe - theyOwe : theyOwe - iOwe);
   const selectedTotal = payerOpen.filter((i) => selected.has(i.expenseId)).reduce((s, i) => s + i.remaining, 0);
-  const offsetAmount = Math.min(
-    myOpen.reduce((s, i) => s + i.remaining, 0),
-    theirOpen.reduce((s, i) => s + i.remaining, 0),
-  );
 
   const preview = useMemo(() => {
     if (!confirm) return null;
@@ -54,7 +50,7 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
       type: 'addPayment',
       payment: { kind: confirm.kind, from: payer, to: receiver, amount: confirm.amount, targetIds: confirm.targetIds, date: today },
     });
-    onToast(confirm.kind === 'offset' ? '相殺しました' : `${yen(confirm.amount)} の支払いを記録しました`);
+    onToast(`${yen(confirm.amount)} の支払いを記録しました`);
     setConfirm(null);
     setAmount('');
     setSelected(new Set());
@@ -74,10 +70,6 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
           {net > 0 ? '+' : net < 0 ? '−' : ''}
           {yen(Math.abs(net))}
         </div>
-        <div className="balance-sub">
-          <span>あなたが払う分 {yen(iOwe)}</span>
-          <span>受け取る分 {yen(theyOwe)}</span>
-        </div>
         {(ledger.credit[me] > 0 || ledger.credit[them] > 0) && (
           <div className="balance-credit">
             {ledger.credit[me] > 0 && <>あなたのプラス（多く払った分）{yen(ledger.credit[me])}</>}
@@ -86,16 +78,6 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
         )}
       </section>
 
-      {offsetAmount > 0 && (
-        <section className="card notice">
-          <div>
-            お互いに未精算があります。<b>{yen(offsetAmount)}</b> ずつ相殺できます。
-          </div>
-          <button className="btn-small" onClick={() => setConfirm({ kind: 'offset', amount: offsetAmount })}>
-            相殺する
-          </button>
-        </section>
-      )}
 
       {/* 支払い */}
       <section className="card">
@@ -223,62 +205,38 @@ export function SettleTab({ onToast }: { onToast: (msg: string) => void }) {
       {view === 'history' ? (
         <HistoryList onToast={onToast} />
       ) : (
-        <>
-          <section className="card">
-            <div className="card-title">
-              あなたが払う項目 <span className="count">{myOpen.length}</span>
-            </div>
-            {myOpen.length ? (
+        <section className="card">
+          {myOpen.length === 0 && theirOpen.length === 0 ? (
+            <Empty icon="✓">未精算はありません</Empty>
+          ) : (
+            <>
+              <div className="card-title">
+                {myOpen.length ? `${data.members[them].name}に払う項目` : `${data.members[them].name}から受け取る項目`}
+                <span className="count">{myOpen.length + theirOpen.length}</span>
+              </div>
               <ul className="item-list">
-                {myOpen.map((i) => (
+                {[...myOpen, ...theirOpen].map((i) => (
                   <li key={i.expenseId}>
                     <DebtRow item={i} />
                   </li>
                 ))}
               </ul>
-            ) : (
-              <p className="muted small">ありません</p>
-            )}
-          </section>
-          <section className="card">
-            <div className="card-title">
-              {data.members[them].name}から受け取る項目 <span className="count">{theirOpen.length}</span>
-            </div>
-            {theirOpen.length ? (
-              <ul className="item-list">
-                {theirOpen.map((i) => (
-                  <li key={i.expenseId}>
-                    <DebtRow item={i} />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="muted small">ありません</p>
-            )}
-          </section>
-        </>
+            </>
+          )}
+        </section>
       )}
 
       <Sheet
         open={!!confirm}
         onClose={() => setConfirm(null)}
-        title={confirm?.kind === 'offset' ? '相殺の確認' : confirm?.kind === 'full' ? '全額返金の確認' : '支払いの確認'}
+        title={confirm?.kind === 'full' ? '全額返金の確認' : '支払いの確認'}
       >
         {confirm && preview && (
           <div className="confirm">
-            {confirm.kind === 'full' && offsetAmount > 0 && (
-              <p className="muted small">お互いの未精算 {yen(offsetAmount)} を相殺したうえで、差額を支払います。</p>
-            )}
-            {confirm.kind === 'offset' ? (
-              <p>
-                お互いの未精算を <b>{yen(confirm.amount)}</b> ずつ相殺します。
-              </p>
-            ) : (
-              <p className="confirm-head">
-                {name(payer)} → {name(receiver)}
-                <b className="confirm-amount">{yen(confirm.amount)}</b>
-              </p>
-            )}
+            <p className="confirm-head">
+              {name(payer)} → {name(receiver)}
+              <b className="confirm-amount">{yen(confirm.amount)}</b>
+            </p>
             <BalanceDiff before={net} after={net + diffFor(confirm.kind, confirm.amount)} />
             <ul className="alloc-list">
               {preview.allocations.map((a, idx) => (

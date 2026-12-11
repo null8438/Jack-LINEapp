@@ -76,6 +76,7 @@ function allocate(debts: DebtItem[], amount: number, out: Allocation[]): number 
  * - 精算は「古い順」に立替へ充当
  * - 余った分は相手のプラス（過払い）を先に打ち消し、さらに余ればこちらのプラスになる
  * - プラスは、その人に新しい立替が発生したとき自動で充当される
+ * - お互いに未精算があれば自動で相殺する（表示は常に差だけ）
  */
 export function computeLedger(expenses: Expense[], payments: Payment[]): Ledger {
   type Ev = { seq: number; e?: Expense; p?: Payment };
@@ -89,11 +90,12 @@ export function computeLedger(expenses: Expense[], payments: Payment[]): Ledger 
   const results: Record<string, PaymentResult> = {};
   const openOf = (debtor: MemberId) => items.filter((i) => i.debtor === debtor && i.remaining > 0);
 
-  for (const ev of events) {
+  // 1件ずつ反映する（return で次の記録へ）
+  const step = (ev: Ev) => {
     if (ev.e) {
       const e = ev.e;
       const owe = debtOf(e);
-      if (owe <= 0) continue;
+      if (owe <= 0) return;
       const debtor = other(e.payer);
       const item: DebtItem = {
         expenseId: e.id,
@@ -114,7 +116,7 @@ export function computeLedger(expenses: Expense[], payments: Payment[]): Ledger 
         credit[debtor] -= use;
       }
       items.push(item);
-      continue;
+      return;
     }
 
     const p = ev.p!;
@@ -127,7 +129,7 @@ export function computeLedger(expenses: Expense[], payments: Payment[]): Ledger 
       // 両方に残っている分までしか相殺しない（履歴の削除などで片方だけ減るのを防ぐ）
       const amt = Math.min(p.amount, openSum('A'), openSum('B'));
       for (const m of MEMBER_IDS) allocate(openOf(m), amt, res.allocations);
-      continue;
+      return;
     }
 
     if (p.kind === 'full') {
@@ -155,6 +157,18 @@ export function computeLedger(expenses: Expense[], payments: Payment[]): Ledger 
     } else {
       settleLeftover(allocate(openOf(p.from), p.amount, res.allocations));
     }
+  };
+
+  // お互いに未精算があれば自動で相殺し、常に「差」だけが残るようにする
+  const autoOffset = () => {
+    const sumOf = (m: MemberId) => openOf(m).reduce((t, i) => t + i.remaining, 0);
+    const amt = Math.min(sumOf('A'), sumOf('B'));
+    if (amt > 0) for (const m of MEMBER_IDS) allocate(openOf(m), amt, []);
+  };
+
+  for (const ev of events) {
+    step(ev);
+    autoOffset();
   }
 
   return { items, credit, payments: results };

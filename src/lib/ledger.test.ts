@@ -53,7 +53,17 @@ describe('computeLedger', () => {
     expect(summarize(l, 'A').net).toBe(0);
   });
 
-  it('相殺', () => {
+  it('お互いの立替は自動で相殺され、差だけが残る', () => {
+    const es = [exp('a', 2000, 'A', '2026-11-01'), exp('b', 600, 'B', '2026-11-02')];
+    const l = computeLedger(es, []);
+    const s = summarize(l, 'A');
+    expect(s.theyOwe).toBe(700);
+    expect(s.iOwe).toBe(0);
+    expect(s.myOpen).toHaveLength(0);
+    expect(s.theirOpen.map((i) => i.remaining)).toEqual([700]);
+  });
+
+  it('過去の相殺記録があっても残高は変わらない', () => {
     const es = [exp('a', 1000, 'A', '2026-11-01'), exp('b', 600, 'B', '2026-11-02')];
     const l = computeLedger(es, [pay('o', 'A', 300, { kind: 'offset' })]);
     const s = summarize(l, 'A');
