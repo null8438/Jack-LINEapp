@@ -55,7 +55,9 @@ function getLiff() {
 /** 起動時に呼ぶ。LINE にログイン済みならプロフィールを返す（LINE アプリ内では常にログイン済み） */
 export async function initLine(): Promise<LineProfile | null> {
   if (!LIFF_ID) return null;
-  const liff = await getLiff();
+  // LINE から応答がないときに準備中のまま止まらないようにする
+  const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 15000));
+  const liff = await Promise.race([getLiff(), timeout]);
   if (!liff.isLoggedIn()) return null;
   const p = await liff.getProfile();
   return { userId: p.userId, displayName: p.displayName, pictureUrl: p.pictureUrl };
