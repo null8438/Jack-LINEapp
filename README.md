@@ -35,6 +35,8 @@ npm run build    # dist/ に出力
 
 ## Cloudflare で公開
 
+公開中: https://futari-kaikei.takumi8438.workers.dev
+
 ```bash
 npx wrangler login
 npm run deploy
