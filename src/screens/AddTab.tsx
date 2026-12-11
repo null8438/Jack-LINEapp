@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { AmountInput, Field, Segmented, SplitPicker } from '../components/ui';
+import { AmountInput, Field } from '../components/ui';
+import { WhoPicker } from '../components/WhoPicker';
 import { yen } from '../lib/dates';
 import { calcShares } from '../lib/ledger';
 import { useApp } from '../lib/store';
@@ -9,12 +10,13 @@ import { other } from '../lib/types';
 const QUICK_TITLES = ['食費', '外食', '日用品', '家賃', '光熱費', '交通費', '旅行', 'その他'];
 
 export function AddTab({ onDone }: { onDone: (msg: string) => void }) {
-  const { dispatch, me, today, name } = useApp();
+  const { dispatch, me, them, today, name } = useApp();
   const [amount, setAmount] = useState<number | ''>('');
   const [title, setTitle] = useState('');
   const [date, setDate] = useState(today);
   const [payer, setPayer] = useState<MemberId>(me);
-  const [mode, setMode] = useState<SplitMode>('half');
+  // 誰に：デフォルトは相手（相手の分を立て替えた）
+  const [mode, setMode] = useState<SplitMode>(them);
   const [custom, setCustom] = useState<Shares>({ A: 0, B: 0 });
 
   const amt = amount || 0;
@@ -48,30 +50,17 @@ export function AddTab({ onDone }: { onDone: (msg: string) => void }) {
           ))}
         </div>
 
-        <Field label="支払った人">
-          <Segmented
-            value={payer}
-            onChange={setPayer}
-            options={[
-              { value: 'A', label: name('A') },
-              { value: 'B', label: name('B') },
-            ]}
-          />
-        </Field>
-
-        <Field label="割る人">
-          <SplitPicker
-            amount={amt}
-            payer={payer}
-            mode={mode}
-            custom={custom}
-            name={name}
-            onChange={(m, c) => {
-              setMode(m);
-              setCustom(c);
-            }}
-          />
-        </Field>
+        <WhoPicker
+          amount={amt}
+          payer={payer}
+          mode={mode}
+          custom={custom}
+          onPayer={setPayer}
+          onSplit={(m, c) => {
+            setMode(m);
+            setCustom(c);
+          }}
+        />
 
         <Field label="日付">
           <input type="date" className="text-input" value={date} max={today} onChange={(e) => setDate(e.target.value || today)} />

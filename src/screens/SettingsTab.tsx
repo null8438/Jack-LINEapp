@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { AmountInput, Avatar, Empty, Field, Segmented, Sheet, SplitPicker } from '../components/ui';
+import { AmountInput, Avatar, Empty, Field, Segmented, Sheet } from '../components/ui';
+import { WhoPicker } from '../components/WhoPicker';
 import type { Session } from '../lib/auth';
 import { formatDate, realToday, yen } from '../lib/dates';
 import { calcShares } from '../lib/ledger';
@@ -91,7 +92,7 @@ export function SettingsTab({
         <button className="btn-outline" onClick={onSwitchUser}>
           {data.members[them].name}の画面に切り替える
         </button>
-        <Field label="今日の日付（サブスクの自動計上を確認）" hint={data.debugToday ? '日付をシミュレーション中' : '実際の日付を使用中'}>
+        <Field group label="今日の日付（サブスクの自動計上を確認）" hint={data.debugToday ? '日付をシミュレーション中' : '実際の日付を使用中'}>
           <div className="row">
             <input
               type="date"
@@ -212,30 +213,18 @@ function SubscriptionForm({
       <Field label="金額">
         <AmountInput value={amount} onChange={setAmount} />
       </Field>
-      <Field label="支払う人">
-        <Segmented
-          value={payer}
-          onChange={setPayer}
-          options={[
-            { value: 'A', label: name('A') },
-            { value: 'B', label: name('B') },
-          ]}
-        />
-      </Field>
-      <Field label="割る人">
-        <SplitPicker
-          amount={amt}
-          payer={payer}
-          mode={mode}
-          custom={custom}
-          name={name}
-          onChange={(m, c) => {
-            setMode(m);
-            setCustom(c);
-          }}
-        />
-      </Field>
-      <Field label="周期">
+      <WhoPicker
+        amount={amt}
+        payer={payer}
+        mode={mode}
+        custom={custom}
+        onPayer={setPayer}
+        onSplit={(m, c) => {
+          setMode(m);
+          setCustom(c);
+        }}
+      />
+      <Field label="周期" group>
         <Segmented
           value={cycle}
           onChange={setCycle}
@@ -245,7 +234,7 @@ function SubscriptionForm({
           ]}
         />
       </Field>
-      <Field label="引き落とし日" hint="29〜31日は、その日がない月は月末になります">
+      <Field label="引き落とし日" group hint="29〜31日は、その日がない月は月末になります">
         <div className="row">
           {cycle === 'yearly' && (
             <select className="text-input" value={billingMonth} onChange={(e) => setBillingMonth(Number(e.target.value))}>

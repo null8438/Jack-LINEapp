@@ -1001,3 +1001,119 @@ select.text-input {
     transition: none;
   }
 }
+
+/* 誰が → 誰に */
+.who-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.who-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+  background: var(--bg);
+  border-radius: 14px;
+  padding: 12px 8px 10px;
+}
+.who-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.who-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.who-pair {
+  display: flex;
+  gap: 6px;
+}
+.who-arrow {
+  font-size: 22px;
+  color: var(--muted);
+  padding-top: 16px;
+}
+.who {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 56px;
+  padding: 2px;
+}
+.who-face {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  font-weight: 800;
+  color: #fff;
+  background: #c9ccd1;
+  box-shadow: 0 0 0 3px transparent;
+  transition: background 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+.who.on .who-face.me {
+  background: var(--green);
+}
+.who.on .who-face.them {
+  background: var(--blue);
+}
+.who.on .who-face {
+  box-shadow: 0 0 0 3px #fff, 0 0 0 5px currentColor;
+}
+.who.on {
+  color: var(--text);
+}
+.who.on .who-face.me {
+  color: #fff;
+  box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--green);
+}
+.who.on .who-face.them {
+  color: #fff;
+  box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--blue);
+}
+.who:active .who-face {
+  transform: scale(0.94);
+}
+.who-check {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #111;
+  color: #fff;
+  font-size: 11px;
+  display: grid;
+  place-items: center;
+  border: 2px solid #fff;
+}
+.who-name {
+  font-size: 12px;
+  color: var(--muted);
+  max-width: 64px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.who.on .who-name {
+  color: var(--text);
+  font-weight: 700;
+}
+.who-split {
+  display: flex;
+  gap: 6px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .who-face {
+    transition: none;
+  }
+}
